@@ -3194,7 +3194,7 @@
   "worldConfiguration": {
     "name": "rgl1.dcl.eth",
     "placesConfig": {
-      "optOut": true
+      "optOut": false
     }
   }
 }
