@@ -1,0 +1,200 @@
+import { Billboard, BillboardMode, engine, Entity, Material, MeshRenderer, TextShape, Transform } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { ClassId } from '../shared/classes'
+import { BotBody } from '../shared/components'
+import { FEEDBACK, HIT_FEEL, MimicMode, WEAPONS } from '../shared/config'
+import { room } from '../shared/messages'
+import { isMeBoss } from './boss-controls'
+import { flashComputerMimic, getComputerMimicHitPoint } from './computer-mimic'
+import { playActionEmote } from './emotes'
+import { flashPossessedMimic, getPossessedHitPoint } from './mimic'
+import { impactBurst } from './shot-fx'
+import { kickRig } from './shoulder-camera'
+import { findPlayerEntity, getMimic, getMyAddress, getPlayers } from './state'
+import { shipEntities } from './ship-space'
+
+// Clear feedback when a hit lands and when one is taken (founder, 18 Nov). On the target: the body flashes and a
+// damage number rises above it, seen by everyone (docs: 3d-content-essentials/text, TextShape; entity-positioning,
+// Billboard). For the attacker: a hit marker on the reticle. For the one hit: a red flash, the number on screen and
+// a flinch on the avatar (the default emote getHit, upper body; docs: interactivity/avatars/avatar-animations).
+// The computer allies' attacks draw a tracer (gun, pistol) or a spark (baton) from their body to the target.
+
+type Floating = { entity: Entity; start: Vector3; bornAt: number; size: number }
+type Flash = { entity: Entity; until: number }
+
+const floating: Floating[] = []
+const flashes: Flash[] = []
+let hitMarkerUntil = 0
+let hurtUntil = 0
+let hurtText = ''
+// What dealt it, when the ship did (a turret, the purge); empty for any other hit.
+let hurtSource = ''
+
+const SHIP_CYAN = Color4.create(0.3, 0.9, 1, 1)
+// The baton is electric: its blow bursts blue-white where it lands.
+const BATON_SPARK = Color3.create(0.6, 0.85, 1)
+const BATON_REACH = 1.3
+
+export function isHitMarkerShowing(): boolean {
+  return Date.now() < hitMarkerUntil
+}
+
+// The last hit this player took, while it shows: the screen flash, the number and, from the ship, its source.
+export function getHurtFeedback(): { strength: number; text: string; source: string } | null {
+  const left = hurtUntil - Date.now()
+  if (left <= 0) return null
+  return { strength: left / FEEDBACK.hurtFlashMs, text: hurtText, source: hurtSource }
+}
+
+function floatNumber(at: Vector3, text: string, color: Color4, size: number): void {
+  const entity = engine.addEntity()
+  // Numbers born together stack upward instead of overlapping (measured 18 Nov: a 4 and a 3 landing on the same
+  // frame read as 43), with a little sideways jitter.
+  const now = Date.now()
+  const recent = floating.filter((item) => now - item.bornAt < 350).length
+  const start = Vector3.create(at.x + (Math.random() - 0.5) * 0.8, at.y + recent * 0.5, at.z + (Math.random() - 0.5) * 0.8)
+  Transform.create(entity, { position: start })
+  TextShape.create(entity, { text, fontSize: size, textColor: color, outlineWidth: 0.25, outlineColor: Color3.Black() })
+  Billboard.create(entity, { billboardMode: BillboardMode.BM_Y })
+  Transform.getMutable(entity).scale = Vector3.create(HIT_FEEL.popScale, HIT_FEEL.popScale, HIT_FEEL.popScale)
+  floating.push({ entity, start, bornAt: Date.now(), size })
+}
+
+function targetHitPoint(): Vector3 | null {
+  const mode = getMimic()?.state.mode
+  if (mode === MimicMode.Computer) return getComputerMimicHitPoint()
+  if (mode === MimicMode.Possessed) return getPossessedHitPoint()
+  return null
+}
+
+function bodyPositionOf(address: string): Vector3 | null {
+  if (address.startsWith('bot:')) {
+    for (const [entity, body] of shipEntities(BotBody)) {
+      if (body.address === address) return Transform.getOrNull(entity)?.position ?? null
+    }
+    return null
+  }
+  const entity = findPlayerEntity(address)
+  return entity !== null ? Transform.getOrNull(entity)?.position ?? null : null
+}
+
+// A hit on the mimic or the boss, by anyone.
+function onHit(attacker: string, amount: number): void {
+  const mine = attacker === getMyAddress()
+  const at = targetHitPoint()
+  const big = amount >= 30
+  const from = bodyPositionOf(attacker)
+  const baton = getPlayers().find((player) => player.address === attacker)?.classId === ClassId.Bulwark
+  // The combo's last blow (BATON_COMBO.factors): the heaviest of the three.
+  const heavy = baton && amount >= WEAPONS.baton.damage * 1.4
+  // A player's baton: the blow bursts at the baton's end, on the way to the body (a computer ally's: onBotAttack).
+  if (baton && from && at && !attacker.startsWith('bot:')) {
+    const gap = Math.hypot(at.x - from.x, at.z - from.z)
+    const reach = Math.min(BATON_REACH, gap * 0.7) / Math.max(0.01, gap)
+    impactBurst(Vector3.create(from.x + (at.x - from.x) * reach, from.y + 1.25, from.z + (at.z - from.z) * reach), heavy ? HIT_FEEL.heavyBurst : HIT_FEEL.batonBurst, BATON_SPARK)
+  }
+  // The boss reads its own losses on screen (below), not in numbers floating inside its own body.
+  if (at && !isMeBoss()) floatNumber(at, `${amount}`, mine ? Color4.create(1, 0.85, 0.2, 1) : Color4.create(1, 1, 1, 0.9), big ? 9 : mine ? 6 : 4.5)
+  if (getMimic()?.state.mode === MimicMode.Possessed) flashPossessedMimic()
+  else flashComputerMimic()
+  if (mine) hitMarkerUntil = Date.now() + FEEDBACK.hitMarkerMs
+  // The boss feels the hits it takes.
+  if (isMeBoss()) {
+    hurtUntil = Date.now() + FEEDBACK.hurtFlashMs * 0.6
+    hurtText = `-${amount}`
+    hurtSource = ''
+    kickRig(0, HIT_FEEL.hurtShake * Math.min(1, amount / 30))
+  }
+}
+
+// A hit from the consoles' aids in the final (server: final.ts turrets, purge.ts): the number rises over the boss in
+// the ship's cyan for everyone, and the boss reads on screen what hit it (founder, 22 Nov: "rien n'indique que les
+// consoles servent à quelque chose").
+function onAidHit(source: string, amount: number): void {
+  const at = targetHitPoint()
+  if (at && !isMeBoss()) floatNumber(at, `${amount}`, SHIP_CYAN, amount >= 30 ? 9 : 5.5)
+  if (getMimic()?.state.mode === MimicMode.Possessed) flashPossessedMimic()
+  else flashComputerMimic()
+  if (isMeBoss()) {
+    hurtUntil = Date.now() + FEEDBACK.hurtFlashMs * (amount >= 30 ? 1.5 : 0.8)
+    hurtText = `-${amount}`
+    hurtSource = source
+    kickRig(0, HIT_FEEL.hurtShake)
+  }
+}
+
+// A hero took a hit.
+function onHurt(victim: string, amount: number): void {
+  if (victim === getMyAddress()) {
+    hurtUntil = Date.now() + FEEDBACK.hurtFlashMs
+    hurtText = `-${amount}`
+    hurtSource = ''
+    playActionEmote('hurt')
+    kickRig(0, HIT_FEEL.hurtShake)
+    return
+  }
+  const at = bodyPositionOf(victim)
+  if (at) floatNumber(Vector3.create(at.x, at.y + 2.3, at.z), `-${amount}`, Color4.create(1, 0.3, 0.25, 1), 5)
+}
+
+function onBotAttack(data: { address: string; classId: number; x: number; y: number; z: number }): void {
+  const from = bodyPositionOf(data.address)
+  const to = Vector3.create(data.x, data.y, data.z)
+  if (!from) return
+  const hand = Vector3.create(from.x, from.y + 1.3, from.z)
+  const color = data.classId === ClassId.Bulwark ? Color3.create(0.3, 0.6, 1) : data.classId === ClassId.Medic ? Color3.create(0.3, 1, 0.5) : Color3.create(1, 0.6, 0.2)
+  if (data.classId === ClassId.Bulwark) {
+    // The baton's spark on the target.
+    const spark = engine.addEntity()
+    Transform.create(spark, { position: Vector3.lerp(hand, to, 0.7), scale: Vector3.create(0.5, 0.5, 0.5) })
+    MeshRenderer.setSphere(spark)
+    Material.setPbrMaterial(spark, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 5 })
+    flashes.push({ entity: spark, until: Date.now() + 150 })
+    return
+  }
+  const length = Vector3.distance(hand, to)
+  if (length < 0.2) return
+  const tracer = engine.addEntity()
+  Transform.create(tracer, { position: Vector3.lerp(hand, to, 0.5), rotation: Quaternion.fromLookAt(hand, to), scale: Vector3.create(0.04, 0.04, length) })
+  MeshRenderer.setBox(tracer)
+  Material.setPbrMaterial(tracer, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 4 })
+  flashes.push({ entity: tracer, until: Date.now() + 120 })
+}
+
+export function hitFeedbackSystem(): void {
+  const now = Date.now()
+  for (let i = floating.length - 1; i >= 0; i--) {
+    const item = floating[i]
+    const t = (now - item.bornAt) / FEEDBACK.damageNumberMs
+    if (t >= 1) {
+      engine.removeEntity(item.entity)
+      floating.splice(i, 1)
+      continue
+    }
+    const transform = Transform.getMutable(item.entity)
+    transform.position = Vector3.create(item.start.x, item.start.y + t * 1.2, item.start.z)
+    // It pops in bigger and settles.
+    const pop = 1 + (HIT_FEEL.popScale - 1) * Math.max(0, 1 - (now - item.bornAt) / HIT_FEEL.popMs)
+    transform.scale = Vector3.create(pop, pop, pop)
+    const text = TextShape.getMutable(item.entity)
+    const color = text.textColor ?? Color4.White()
+    text.textColor = Color4.create(color.r, color.g, color.b, Math.min(1, 2 * (1 - t)))
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    if (now < flashes[i].until) continue
+    engine.removeEntity(flashes[i].entity)
+    flashes.splice(i, 1)
+  }
+}
+
+export function setupHitFeedback(): void {
+  room.onMessage('fx', (data) => {
+    if (data.kind === 'hit') onHit(data.address, data.amount)
+    // A small mimic hit (server/minions.ts): the marker on the reticle, its body flashes by itself.
+    if (data.kind === 'minionHit' && data.address === getMyAddress()) hitMarkerUntil = Date.now() + FEEDBACK.hitMarkerMs
+    if (data.kind === 'hurt') onHurt(data.address, data.amount)
+    if (data.kind === 'turretHit') onAidHit('TURRET', data.amount)
+    if (data.kind === 'purgeHit') onAidHit('REACTOR PURGE', data.amount)
+  })
+  room.onMessage('botAttack', onBotAttack)
+}
