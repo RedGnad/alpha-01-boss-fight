@@ -3,13 +3,13 @@ import { engine, Transform } from '@dcl/sdk/ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { CLASS_INFO } from '../shared/classes'
 import { ConsoleState } from '../shared/components'
-import { AidKind, CONSOLE_AIDS, CONSOLE_LOOK_COLORS, HUD_STYLE, MINIMAP, Phase } from '../shared/config'
+import { AidKind, CONSOLE_AIDS, CONSOLE_LOOK_COLORS, HUD_STYLE, MINIMAP, OBJECTIVE_ALERT, Phase } from '../shared/config'
 import { CONSOLE_SPOTS, SHIP_SIZE } from '../shared/ship-layout'
 import { isAidOnline } from './aids-view'
 import { getComputerMimicPosition } from './computer-mimic'
 import { consoleLook } from './consoles-view'
 import { findHeroPosition, getMatchState, getMyAddress, getPlayers } from './state'
-import { Frame, hudTheme, rgba } from './hud-style'
+import { Frame, hudTheme, rgba, Txt } from './hud-style'
 import { shipEntities } from './ship-space'
 
 // The mini-map (MINIMAP in config.ts): the plan drawn from ship-layout.ts as the panel's texture, north up, with a
@@ -58,12 +58,31 @@ function Dot(props: { key?: string; x: number; z: number; size: number; color: C
 // marker to catch the eye (founder, 25 Nov: "à l'activation... les consoles sur la mini map aient une petite animation
 // pour attirer le regard"): PING_RINGS rings, PING_GAP_MS apart, each growing to PING_GROW times the marker in
 // PING_MS while it fades.
+// Since 30 Nov the marker first drops onto the map, each system after the one before (OBJECTIVE_ALERT), and its
+// rings run out as it lands; `alertSince` keeps when each console became workable, for the drop, the frames' flash
+// and the marks on the screen (ObjectivePips).
 const PING_MS = 1100
 const PING_GAP_MS = 450
 const PING_RINGS = 3
-const PING_GROW = 3
+const PING_GROW = 4.2
 const wasAvailable = new Map<number, boolean>()
 const pingSince = new Map<number, number>()
+const alertSince = new Map<number, number>()
+
+// A console's turn in the alert: the order of CONSOLE_AIDS.
+function alertDelay(consoleId: number): number {
+  return Math.max(0, CONSOLE_AIDS.findIndex((station) => station.id === consoleId)) * OBJECTIVE_ALERT.stepMs
+}
+
+// True while the frames of the map and of the systems panel are lit amber by the alert.
+export function isObjectiveFlash(now = Date.now()): boolean {
+  let first = Infinity
+  for (const since of alertSince.values()) first = Math.min(first, since)
+  const t = now - first
+  if (!(t >= 0) || t >= OBJECTIVE_ALERT.flashes * 2 * OBJECTIVE_ALERT.flashMs) return false
+  return Math.floor(t / OBJECTIVE_ALERT.flashMs) % 2 === 0
+}
+export const OBJECTIVE_COLOR = CONSOLE_LOOK_COLORS.idle
 type Ring = { key: string; x: number; z: number; color: Color4; size: number }
 type Marker = { key: string; x: number; z: number; color: Color4; size: number; sprite: number; ring: number; ringColor: Color4 }
 
@@ -106,16 +125,33 @@ function consoleMarkers(phase: number): Marker[] {
     const look = consoleLook(state)
     const tint = CONSOLE_LOOK_COLORS[look]
     const available = workPhase && (look === 'idle' || look === 'working')
-    if (available && !wasAvailable.get(state.consoleId)) pingSince.set(state.consoleId, now)
+    if (available && !wasAvailable.get(state.consoleId)) {
+      alertSince.set(state.consoleId, now)
+      pingSince.set(state.consoleId, now + alertDelay(state.consoleId) + OBJECTIVE_ALERT.dropMs)
+    }
     wasAvailable.set(state.consoleId, available)
     const worked = workPhase && (look === 'working' || look === 'full')
-    const alpha = look === 'working' && workPhase && !bright ? MINIMAP.markerBlinkDim : 1
+    let alpha = look === 'working' && workPhase && !bright ? MINIMAP.markerBlinkDim : 1
+    let size = look === 'idle' && workPhase ? swollen : MINIMAP.marker
+    // The drop: not on the map before its turn, then from dropScale times its size down to it, easing out.
+    const alerted = alertSince.get(state.consoleId)
+    if (alerted !== undefined) {
+      const alertMs = OBJECTIVE_ALERT.pipsSeconds * 1000 + alertDelay(state.consoleId) + OBJECTIVE_ALERT.dropMs + 200
+      if (!available || now - alerted > alertMs) alertSince.delete(state.consoleId)
+      const t = (now - alerted - alertDelay(state.consoleId)) / OBJECTIVE_ALERT.dropMs
+      if (available && t < 0) continue
+      if (available && t < 1) {
+        const eased = 1 - (1 - t) * (1 - t)
+        size = Math.round(MINIMAP.marker * (OBJECTIVE_ALERT.dropScale + (1 - OBJECTIVE_ALERT.dropScale) * eased))
+        alpha = 0.35 + 0.65 * eased
+      }
+    }
     markers.push({
       key: `console-${state.consoleId}`,
       x: spot.zone.x,
       z: spot.zone.z,
       color: Color4.create(tint.r, tint.g, tint.b, alpha),
-      size: look === 'idle' && workPhase ? swollen : MINIMAP.marker,
+      size,
       sprite: look === 'done' ? SPRITE.done : look === 'spent' ? SPRITE.spent : look === 'full' ? SPRITE.full : SPRITE.todo,
       // The ring's twelfths, from the work done.
       ring: worked ? Math.max(1, Math.min(12, Math.ceil((state.progress / 100) * 12))) : 0,
@@ -162,12 +198,12 @@ export function MiniMap() {
     ahead = { x: self.position.x + forward.x * metresAhead, z: self.position.z + forward.z * metresAhead }
   }
 
-  // In the HUD's frame (hud-style.tsx), the plan tinted in the ship's colour.
+  // In the HUD's frame (hud-style.tsx), the plan tinted in the ship's colour; amber while the alert flashes.
   const theme = hudTheme()
   const pad = 10
   return (
     <Frame
-      tint={theme.frame}
+      tint={isObjectiveFlash() ? OBJECTIVE_COLOR : theme.frame}
       uiTransform={{
         positionType: 'absolute',
         position: { top: MINIMAP.top, right: MINIMAP.right },
@@ -236,5 +272,74 @@ export function MiniMap() {
       {self ? <Dot key="me" x={self.position.x} z={self.position.z} size={MINIMAP.meDot} color={ME} outline={true} /> : null}
     </UiEntity>
     </Frame>
+  )
+}
+
+// The systems on the screen itself, for OBJECTIVE_ALERT.pipsSeconds after they come up (Among Us's task arrow): a
+// mark for each one still to do, on a ring round the screen's centre, on the side it is on from where the camera
+// looks (ahead at the top, behind at the bottom), with its distance. Shown once the mark has landed on the map.
+export function ObjectivePips() {
+  const match = getMatchState()
+  const phase = match?.phase ?? Phase.Lobby
+  if (phase !== Phase.Hunt && phase !== Phase.Final) return null
+  const me = getMyAddress()
+  if (me && me === (match?.bossAddress ?? '')) return null
+  const camera = Transform.getOrNull(engine.CameraEntity)
+  const self = Transform.getOrNull(engine.PlayerEntity)
+  if (!camera || !self || alertSince.size === 0) return null
+  const now = Date.now()
+  const forward = Vector3.rotate(Vector3.Forward(), camera.rotation)
+  const yaw = Math.atan2(forward.x, forward.z)
+  const at = OBJECTIVE_ALERT
+  const pips: { key: string; left: number; top: number; alpha: number; metres: number }[] = []
+  for (const [, state] of shipEntities(ConsoleState)) {
+    const since = alertSince.get(state.consoleId)
+    const station = CONSOLE_AIDS[state.consoleId]
+    const spot = station ? CONSOLE_SPOTS.find((s) => s.name === station.name) : undefined
+    if (since === undefined || !spot) continue
+    const look = consoleLook(state)
+    if (look !== 'idle' && look !== 'working') continue
+    const age = (now - since - alertDelay(state.consoleId) - at.dropMs) / 1000
+    if (age < 0 || age > at.pipsSeconds) continue
+    const dx = spot.zone.x - self.position.x
+    const dz = spot.zone.z - self.position.z
+    const metres = Math.hypot(dx, dz)
+    if (metres < at.pipNear) continue
+    const bearing = Math.atan2(dx, dz) - yaw
+    const fade = Math.min(1, age / 0.3, (at.pipsSeconds - age) / at.pipFadeSeconds)
+    pips.push({
+      key: `pip-${state.consoleId}`,
+      left: Math.sin(bearing) * at.pipRadius.x,
+      top: -Math.cos(bearing) * at.pipRadius.y,
+      alpha: Math.max(0, fade),
+      metres: Math.round(metres)
+    })
+  }
+  if (pips.length === 0) return null
+  const tint = OBJECTIVE_COLOR
+  return (
+    <UiEntity
+      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+    >
+      <UiEntity uiTransform={{ width: 0, height: 0, pointerFilter: 'none' }}>
+        {pips.map((pip) => (
+          <UiEntity
+            key={pip.key}
+            uiTransform={{
+              positionType: 'absolute',
+              position: { left: pip.left - at.pipSize / 2, top: pip.top - at.pipSize / 2 },
+              width: at.pipSize,
+              height: at.pipSize,
+              pointerFilter: 'none'
+            }}
+            uiBackground={{ color: Color4.create(tint.r, tint.g, tint.b, pip.alpha), texture: { src: MINIMAP.markers }, textureMode: 'stretch', uvs: cell(SPRITE.todo) }}
+          >
+            <UiEntity uiTransform={{ positionType: 'absolute', position: { left: at.pipSize / 2 - 45, top: at.pipSize - 2 }, width: 90, height: 22, pointerFilter: 'none' }}>
+              <Txt value={`${pip.metres} m`} size={15} color={Color4.create(tint.r, tint.g, tint.b, pip.alpha)} width={90} height={22} align="middle-center" bold />
+            </UiEntity>
+          </UiEntity>
+        ))}
+      </UiEntity>
+    </UiEntity>
   )
 }

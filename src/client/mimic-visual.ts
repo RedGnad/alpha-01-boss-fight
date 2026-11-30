@@ -1,6 +1,6 @@
 import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { AttackKind, HIT_FEEL, HUD_STYLE, MIMIC_GAIT } from '../shared/config'
+import { AttackKind, HIT_FEEL, HUD_STYLE, MIMIC_GAIT, PARASITE_SEAMS } from '../shared/config'
 
 // The alien mimic, made in code: a core and black segments (docs/state.md, page 2); its core a clump of spheres
 // round a glowing heart since 26 Nov (CLUMP below).
@@ -96,9 +96,14 @@ export type MimicVisual = {
 // How the body moves this frame: speed in metres a second, direction in the body's own frame (x right, z forward).
 export type Motion = { speed: number; dirX: number; dirZ: number }
 
+// Every sphere is turned its own way, by its rank in the scene's making and not by the seeded generator (the
+// clump's shape depends on its draws): a texture on the spheres (PARASITE_SEAMS) then lines up on no two of them.
+let sphereRank = 0
 function addSphere(parent: Entity, size: number): Entity {
   const entity = engine.addEntity()
-  Transform.create(entity, { parent, scale: Vector3.create(size, size, size) })
+  sphereRank++
+  const turned = Quaternion.fromEulerDegrees((sphereRank * 73) % 360, (sphereRank * 131) % 360, (sphereRank * 197) % 360)
+  Transform.create(entity, { parent, scale: Vector3.create(size, size, size), rotation: turned })
   MeshRenderer.setSphere(entity)
   Material.setPbrMaterial(entity, BLACK)
   return entity
@@ -233,7 +238,7 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
       if (index === 0) bud(entity, size)
     }
   }
-  return {
+  const visual: MimicVisual = {
     root,
     clump,
     core,
@@ -263,6 +268,8 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
     joltZ: 0,
     freezeUntil: 0
   }
+  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
+  return visual
 }
 
 // A move telegraphed now: the wind-up runs until the impact `windupMs` later, the strike `strikeMs` (a dash: its
@@ -408,6 +415,42 @@ function glow(t: number, intensity: number) {
   return { albedoColor: Color4.create(c.r * 0.6, c.g * 0.6, c.b * 0.6, 1), emissiveColor: Color3.create(c.r, c.g, c.b), emissiveIntensity: intensity, metallic: 0.2, roughness: 0.3 }
 }
 
+// The seams of the core's energy over the black matter (PARASITE_SEAMS), in a colour and at a strength.
+const SEAM_TEXTURE = Material.Texture.Common({ src: PARASITE_SEAMS.texture })
+function seamed(color: { r: number; g: number; b: number }, intensity: number) {
+  return {
+    albedoColor: Color4.create(0.02, 0.02, 0.025, 1),
+    metallic: 0.2,
+    roughness: 0.5,
+    emissiveTexture: SEAM_TEXTURE,
+    emissiveColor: Color3.create(color.r, color.g, color.b),
+    emissiveIntensity: intensity
+  }
+}
+
+// The matter of a part of the body in the visual's present pose: black, or seamed in the pose's colour.
+function matter(visual: MimicVisual, limb: boolean) {
+  const at = PARASITE_SEAMS
+  if (at.mode === 'none' || !visual.rich || (limb && at.mode === 'core')) return BLACK
+  if (visual.look === 'windup') return seamed(at.windup, at.windupIntensity)
+  if (visual.look === 'strike') return seamed(at.strike, at.strikeIntensity)
+  if (visual.look === 'stunned') return seamed(at.stunned, at.stunnedIntensity)
+  return seamed(visual.enraged ? at.rage : at.rest, at.intensity)
+}
+
+// Every sphere of the body in its matter, outside the rush's glow; in the berserk the limbs keep their embers.
+function paintBody(visual: MimicVisual): void {
+  if (visual.alpha > 0 || visual.rushing) return
+  const limb = matter(visual, true)
+  const body = matter(visual, false)
+  for (const segment of visual.segments) {
+    const count = segment.group === 'leg' ? LEG_SEGMENTS : TENTACLE_SEGMENTS
+    Material.setPbrMaterial(segment.entity, visual.enraged ? ember(segment.index / Math.max(1, count - 1)) : limb)
+  }
+  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, visual.enraged ? ember(0.45) : body)
+  for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, body)
+}
+
 export function setRushing(visual: MimicVisual, on: boolean): void {
   if (visual.rushing === on) return
   visual.rushing = on
@@ -418,6 +461,7 @@ export function setRushing(visual: MimicVisual, on: boolean): void {
   for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, on ? glow(0.1, 3) : BLACK)
   for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? glow(0.2, 2.5) : BLACK)
   Material.setPbrMaterial(visual.core, on ? glow(0, 5) : visual.rich ? heartGlow() : BLACK)
+  if (!on && PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 // The berserk (founder, 28 Nov: it must show on the boss, not only in the HUD's text): black at the body, each limb
@@ -445,6 +489,7 @@ export function setEnraged(visual: MimicVisual, on: boolean): void {
   }
   for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? ember(0.45) : BLACK)
   applyPoseMaterial(visual)
+  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 // The boss sees its own body see-through, so the bigger possessed mimic does not block its view.
@@ -486,6 +531,7 @@ export function setPose(visual: MimicVisual, pose: Pose): void {
   if (visual.look === pose) return
   visual.look = pose
   applyPoseMaterial(visual)
+  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 function applyPoseMaterial(visual: MimicVisual): void {

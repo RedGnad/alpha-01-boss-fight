@@ -1137,6 +1137,49 @@ export const MINIMAP = {
   mimicDot: 20,
   mimicPulseMs: 700
 }
+// The moment the systems come up as objectives (founder, 30 Nov: "rendre plus visible quand les icônes arrivent sur
+// la carte, peut-être avec du dramatique ou de l'intradiégétique"): the hunt's start, the final's, the berserk's
+// reopening. Among Us's practice (among-us.fandom.com, pages Tasks and Sabotage, read 30 Nov): marks on the map, a
+// yellow arrow on the player's screen "directing them to the location" of the task, and at a critical sabotage the
+// screen flashing in time with the alert. Here: each mark drops onto the map from `dropScale` times its size over
+// `dropMs`, one every `stepMs`; the map's and the systems panel's frames flash amber `flashes` times, `flashMs` lit
+// then as long unlit (1.2 a second, under WCAG's three); and for `pipsSeconds` a mark for each system still to do
+// stands on a ring round the screen's centre (`pipRadius`, px on the 1920 x 1080 canvas), on the side the system is
+// on from where the camera looks, with its distance, fading over the last `pipFadeSeconds`; nearer than `pipNear`
+// metres it is not drawn. No arrow: screen UI cannot rotate an element. No sound of its own.
+export const OBJECTIVE_ALERT = {
+  stepMs: 380,
+  dropMs: 420,
+  dropScale: 3.4,
+  flashes: 4,
+  flashMs: 420,
+  pipsSeconds: 15,
+  pipFadeSeconds: 2,
+  pipRadius: { x: 360, y: 230 },
+  pipSize: 46,
+  pipNear: 6
+}
+
+// The Parasite's matter (founder, 30 Nov: "et le visuel du boss ?... des essais à voir"; the four tries photographed
+// in the game: docs/concept/ui/parasite-body-tries.jpg). `mode` 'none': the black spheres of 26 Nov. 'all': thin
+// seams of its core's energy run over every sphere of the body (an emissive texture, tools/vfx/make-seam-texture.py);
+// 'core': over the clump round the heart only, the limbs left black. The seams glow at `intensity` in `rest`'s
+// colour and take the pose's colour, as the heart does, so a move reads from every side (the heart is hidden from
+// behind): `windup` while it charges, `strike` as it lands, `stunned`; `rage` in the berserk. The small ones keep
+// their plain black.
+export const PARASITE_SEAMS = {
+  mode: 'none' as 'none' | 'all' | 'core',
+  texture: 'assets/images/parasite-seams.png',
+  intensity: 3.2,
+  rest: { r: 1, g: 0.1, b: 0.32 },
+  windup: { r: 1, g: 0.15, b: 0.1 },
+  windupIntensity: 6,
+  strike: { r: 1, g: 1, b: 1 },
+  strikeIntensity: 5,
+  stunned: { r: 0.3, g: 0.6, b: 1 },
+  stunnedIntensity: 3,
+  rage: { r: 1, g: 0.18, b: 0.06 }
+}
 
 // Leaderboard of team times: the crew's time from the start of the hunt to the mimic's death (one health bar since
 // 20 Nov). A new key: the earlier board timed the hunt mimic's kill alone, and the founder had it emptied (20 Nov).

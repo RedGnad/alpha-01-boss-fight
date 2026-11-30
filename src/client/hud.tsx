@@ -1,6 +1,6 @@
 import ReactEcs, { ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import { BOSS_TILE_COUNT, BossTiles, HeroTiles, tilesWidth } from './action-tiles-ui'
-import { MiniMap } from './minimap-ui'
+import { isObjectiveFlash, MiniMap, OBJECTIVE_COLOR, ObjectivePips } from './minimap-ui'
 import { getPurgeCountdown, getPurgeFlash } from './purge-fx'
 import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
@@ -91,15 +91,25 @@ function isServerAlive(): boolean {
   return lastBeatSeenAt > 0 && Date.now() - lastBeatSeenAt < HEARTBEAT_TIMEOUT_SECONDS * 1000
 }
 
-// The one sentence left: what to do in the lobby (founder, 20 Nov: the fight's sentences went). The airlock launches
-// the match (founder, 23 Nov): the first player with a class to step through it starts the countdown.
+// The strip's sentence: what to do now. In the lobby since 20 Nov (the fight's sentences went then). The airlock
+// launches the match (founder, 23 Nov): the first player with a class to step through it starts the countdown.
 // In the story's words since 24 Nov (founder: "il faut rester dans la sensibilisation narrative, pas casser le 4e mur").
+// In the fight again since 30 Nov (founder: "ok pour l'onboarding"; his word of 28 Nov: text that tells the player
+// what to do is welcome): seen online that day, nothing on the screen stated the hunt's objective, and the mission
+// is said once, in the arrival, which E skips. Eight words at most, shown without pausing the game (George Fan,
+// GDC 2012, "10 tutorial tips", Game Developer).
 function lobbyLine(phase: number, me: PlayerView | null): string {
   const classless = !me || me.classId === ClassId.None
   if (phase === Phase.Lobby) return classless ? 'Suit up: step into a capsule' : 'Board the station: cross the airlock'
+  if (phase === Phase.Hunt) return 'Restore the three systems marked on your map'
+  if (phase === Phase.Final) return isMeBoss() ? 'Kill the crew before they purge you' : `Kill the ${CREATURE.title}. The three systems purge it.`
   if (phase !== Phase.ClassChoice) return ''
   return classless ? 'Boarding! Suit up now' : 'Boarding! Through the airlock'
 }
+// The sentence is bright for its first seconds in a phase, then steps back.
+const LINE_BRIGHT_MS = 9000
+let linePhase = -1
+let lineSince = 0
 
 
 function formatTime(seconds: number): string {
@@ -224,6 +234,11 @@ function MissionStrip(props: { theme: HudTheme; phase: number; seconds: number; 
   const clock = props.phase === Phase.Lobby ? '' : formatTime(props.seconds)
   const mimic = props.phase === Phase.Hunt || props.phase === Phase.Switch || props.phase === Phase.Final ? mimicStatus() : null
   const line = lobbyLine(props.phase, props.me)
+  if (props.phase !== linePhase) {
+    linePhase = props.phase
+    lineSince = Date.now()
+  }
+  const lineFresh = (props.phase === Phase.Hunt || props.phase === Phase.Final) && Date.now() - lineSince < LINE_BRIGHT_MS
   // The cargo hold's damage boost, to the end of the round (SUPPLY), for everyone: the heroes' gain, the boss's warning.
   const boost = (props.phase === Phase.Hunt || props.phase === Phase.Switch || props.phase === Phase.Final) && isTeamBoosted()
   const tagColor = berserk ? rgba(ALERT) : rgba(props.theme.accent)
@@ -273,7 +288,7 @@ function MissionStrip(props: { theme: HudTheme; phase: number; seconds: number; 
           bold
         />
       ) : null}
-      {line ? <Txt value={line} size={18} color={props.theme.dim} width={inner} height={28} align="middle-center" /> : null}
+      {line ? <Txt value={line} size={18} color={lineFresh ? props.theme.text : props.theme.dim} width={inner} height={28} align="middle-center" bold={lineFresh} /> : null}
       {props.status ? <Txt value={props.status} size={16} color={rgba(ALERT)} width={inner} height={24} align="middle-center" /> : null}
     </Frame>
   )
@@ -363,9 +378,10 @@ function ConsolePanel(props: { phase: number; theme: HudTheme }) {
   rows.sort((a, b) => a.id - b.id)
   return (
     <Frame
-      tint={props.theme.frame}
+      tint={isObjectiveFlash() ? OBJECTIVE_COLOR : props.theme.frame}
       uiTransform={{ positionType: 'absolute', position: { top: at.top, right: at.right }, width: at.width, flexDirection: 'column', padding: { top: 12, bottom: 16, left: 16, right: 16 } }}
     >
+      <Txt value={spaced('SYSTEMS')} size={16} color={rgba(isObjectiveFlash() ? OBJECTIVE_COLOR : props.theme.accent)} width={inner} height={22} bold />
       {rows.map((row) => (
         <UiEntity key={row.name} uiTransform={{ width: inner, height: 40, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
           <UiEntity uiTransform={{ width: inner, height: 24, flexDirection: 'row', pointerFilter: 'none' }}>
@@ -514,6 +530,7 @@ function Hud() {
       <TeamPanel theme={theme} players={players} me={me} hottest={hottestValue > 0 ? hottest : ''} bossAddress={bossAddress} phase={phase} />
       <ConsolePanel phase={phase} theme={theme} />
       <MiniMap />
+      <ObjectivePips />
       <ActionBar me={myPlayer} phase={phase} theme={theme} />
       <LastHeroBanner me={myPlayer} theme={theme} />
       <EndScreen phase={phase} seconds={seconds} theme={theme} />

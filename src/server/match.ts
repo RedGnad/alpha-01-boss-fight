@@ -185,7 +185,9 @@ export function matchSystem(dt: number): void {
       break
     case Phase.Entrance:
       setPhase(Phase.Hunt, HUNT_SECONDS)
-      announce('Contact! Reboot the consoles, fight it, get the fallen back up', 4)
+      // Shorter since 30 Nov (it read "Contact! Reboot the consoles, fight it, get the fallen back up"): the strip
+      // now says the systems to restore for the whole hunt (hud.tsx, lobbyLine), in the briefing's own word.
+      announce('Contact! Fight it, get the fallen back up', 4)
       break
     case Phase.Hunt:
       announce(`Time is up: the ${CREATURE.name} seeks a host!`, 3)
