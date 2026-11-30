@@ -8,7 +8,8 @@ import { isMeBoss } from './boss-controls'
 import { flashComputerMimic, getComputerMimicHitPoint } from './computer-mimic'
 import { playActionEmote } from './emotes'
 import { flashPossessedMimic, getPossessedHitPoint } from './mimic'
-import { impactBurst } from './shot-fx'
+import { Blow, showBlow } from './melee-fx'
+import { impactBurst, launchBolt } from './shot-fx'
 import { kickRig } from './shoulder-camera'
 import { findPlayerEntity, getMimic, getMyAddress, getPlayers } from './state'
 import { shipEntities } from './ship-space'
@@ -39,6 +40,7 @@ const PURGE_SOURCE = 'REACTOR PURGE'
 // The baton is electric: its blow bursts blue-white where it lands.
 const BATON_SPARK = Color3.create(0.6, 0.85, 1)
 const BATON_REACH = 1.3
+const MEDIC_GREEN = Color3.create(0.3, 1, 0.5)
 
 export function isHitMarkerShowing(): boolean {
   return Date.now() < hitMarkerUntil
@@ -83,6 +85,37 @@ function bodyPositionOf(address: string): Vector3 | null {
   return entity !== null ? Transform.getOrNull(entity)?.position ?? null : null
 }
 
+// Another Bulwark's chain, counted from its blows: which comes next, and when the last one landed.
+const chains = new Map<string, { step: number; at: number }>()
+const CHAIN: Blow[] = ['swing', 'jab', 'heavy']
+const CHAIN_MS = 1100
+
+// The blow of a Bulwark that is not this player, on its body, turned to what it hits.
+function showOthersBlow(address: string, to: Vector3, heavy: boolean): void {
+  const now = Date.now()
+  const chain = chains.get(address)
+  const step = chain && now - chain.at <= CHAIN_MS ? (chain.step + 1) % CHAIN.length : 0
+  chains.set(address, { step, at: now })
+  const blow: Blow = heavy ? 'heavy' : CHAIN[step]
+  showBlow(
+    blow,
+    () => {
+      const at = bodyPositionOf(address)
+      return at ? { at, yaw: (Math.atan2(to.x - at.x, to.z - at.z) * 180) / Math.PI } : null
+    },
+    heavy ? 480 : 0
+  )
+}
+
+// Where the muzzle of a gun held in the players' own pose stands, for a body at `from` that faces `to` (SHOT_FEEL).
+function muzzleOf(from: Vector3, to: Vector3, classId: number): Vector3 {
+  const gun = classId === ClassId.Medic ? SHOT_FEEL.pistol.muzzleWorld : SHOT_FEEL.muzzleWorld
+  const away = Math.max(0.01, Math.hypot(to.x - from.x, to.z - from.z))
+  const wayX = (to.x - from.x) / away
+  const wayZ = (to.z - from.z) / away
+  return Vector3.create(from.x + wayX * gun.forward + wayZ * gun.right, from.y + gun.up, from.z + wayZ * gun.forward - wayX * gun.right)
+}
+
 // A hit on the mimic or the boss, by anyone.
 function onHit(attacker: string, amount: number): void {
   const mine = attacker === getMyAddress()
@@ -97,6 +130,12 @@ function onHit(attacker: string, amount: number): void {
     const gap = Math.hypot(at.x - from.x, at.z - from.z)
     const reach = Math.min(BATON_REACH, gap * 0.7) / Math.max(0.01, gap)
     impactBurst(Vector3.create(from.x + (at.x - from.x) * reach, from.y + 1.25, from.z + (at.z - from.z) * reach), heavy ? HIT_FEEL.heavyBurst : HIT_FEEL.batonBurst, BATON_SPARK)
+  }
+  // Another player's blow or round, seen as it lands (a computer ally's: onBotAttack; this player's own: at the click).
+  const other = !mine && !attacker.startsWith('bot:') ? getPlayers().find((player) => player.address === attacker) : undefined
+  if (other && from && at) {
+    if (other.classId === ClassId.Bulwark) showOthersBlow(attacker, at, heavy)
+    else launchBolt(muzzleOf(from, at, other.classId), at, true, other.classId === ClassId.Shooter && big, other.classId === ClassId.Medic ? MEDIC_GREEN : undefined)
   }
   // The boss reads its own losses on screen (below), not in numbers floating inside its own body.
   if (at && !isMeBoss()) floatNumber(at, `${amount}`, mine ? Color4.create(1, 0.85, 0.2, 1) : Color4.create(1, 1, 1, 0.9), big ? 9 : mine ? 6 : 4.5)
@@ -155,32 +194,18 @@ function onBotAttack(data: { address: string; classId: number; x: number; y: num
   const from = bodyPositionOf(data.address)
   const to = Vector3.create(data.x, data.y, data.z)
   if (!from) return
-  const hand = Vector3.create(from.x, from.y + 1.3, from.z)
-  const color = data.classId === ClassId.Bulwark ? Color3.create(0.3, 0.6, 1) : data.classId === ClassId.Medic ? Color3.create(0.3, 1, 0.5) : Color3.create(1, 0.6, 0.2)
   if (data.classId === ClassId.Bulwark) {
-    // The baton's spark on the target.
-    const spark = engine.addEntity()
-    Transform.create(spark, { position: Vector3.lerp(hand, to, 0.7), scale: Vector3.create(0.5, 0.5, 0.5) })
-    MeshRenderer.setSphere(spark)
-    Material.setPbrMaterial(spark, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 5 })
-    flashes.push({ entity: spark, until: Date.now() + 150 })
+    showOthersBlow(data.address, to, false)
+    // The baton's burst, on the way to the body.
+    const gap = Math.max(0.01, Math.hypot(to.x - from.x, to.z - from.z))
+    const reach = Math.min(BATON_REACH, gap * 0.7) / gap
+    impactBurst(Vector3.create(from.x + (to.x - from.x) * reach, from.y + 1.25, from.z + (to.z - from.z) * reach), HIT_FEEL.batonBurst, BATON_SPARK)
     return
   }
   // From the gun's muzzle, not the middle of the body (founder, 30 Nov: "les tirs partent pas de la hauteur du canon
   // sur l'animation des coéquipiers"): an ally holds its gun in the players' own pose since the same evening and faces
-  // what it shoots, so the players' own muzzle places hold (SHOT_FEEL, measured for that pose).
-  const gun = data.classId === ClassId.Medic ? SHOT_FEEL.pistol.muzzleWorld : SHOT_FEEL.muzzleWorld
-  const away = Math.max(0.01, Math.hypot(to.x - from.x, to.z - from.z))
-  const wayX = (to.x - from.x) / away
-  const wayZ = (to.z - from.z) / away
-  const muzzle = Vector3.create(from.x + wayX * gun.forward + wayZ * gun.right, from.y + gun.up, from.z + wayZ * gun.forward - wayX * gun.right)
-  const length = Vector3.distance(muzzle, to)
-  if (length < 0.2) return
-  const tracer = engine.addEntity()
-  Transform.create(tracer, { position: Vector3.lerp(muzzle, to, 0.5), rotation: Quaternion.fromLookAt(muzzle, to), scale: Vector3.create(0.04, 0.04, length) })
-  MeshRenderer.setBox(tracer)
-  Material.setPbrMaterial(tracer, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 4 })
-  flashes.push({ entity: tracer, until: Date.now() + 120 })
+  // what it shoots. The round is the players' own (shot-fx.ts).
+  if (Vector3.distance(from, to) > 0.5) launchBolt(muzzleOf(from, to, data.classId), to, true, false, data.classId === ClassId.Medic ? MEDIC_GREEN : undefined)
 }
 
 export function hitFeedbackSystem(): void {

@@ -78,6 +78,11 @@ function trackMovement(now: number): void {
   lastFeetAt = now
 }
 
+// When this player's last round left, for the reticle (reticle-ui.tsx).
+export function getLastShotAt(): number {
+  return lastShotAt
+}
+
 // The shoulder camera is on (the Shooter's or the Medic's): the HUD draws the reticle.
 export function isShooterAiming(): boolean {
   return active

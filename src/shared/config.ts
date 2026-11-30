@@ -613,6 +613,20 @@ export const BOSS_MOVES = {
 // glow like embers toward their tips and its heart is red (mimic-visual.ts, setEnraged), a red light and rising
 // embers stay on it. A monster shown enraged on its own body after a roar, with a mark on the HUD beside it: Monster
 // Hunter World (mp1st.com, "Monster Hunter World Enraged Monsters Guide", read 28 Nov 2026).
+// The warned attacks' shapes on the deck (src/client/telegraphs.ts). They were one flat slab that blinked faster and
+// faster (founder, 30 Nov: "le ghost rouge d'attaque du boss, qui est simple et générique, on gagnerait à améliorer le
+// visuel, ou alors le plus simple est le mieux ?", by the references). The references keep the shape plain and say what
+// it must tell: the hit's exact limit first, "gameplay readability will always prevail over thematic resonance" (Riot,
+// "Behind the scenes of VFX updates"); a dodgeable attack draws more attention, noise is kept minimal (Riot, "Clarity in
+// League", 2021); the brightest value is kept for the impact (League of Legends VFX style guide). So: a dim floor, a
+// bright edge where the hit ends, and a fill that reaches it as the blow lands instead of a blink; the white flash of
+// the impact is unchanged. `white`: how far the edge's colour goes to white; `ringShare`: where the ring picture's line
+// stands, as a share of its half width.
+export const TELEGRAPH = {
+  floor: { alpha: 0.2, glow: 0.5 },
+  fill: { from: 0.3, to: 0.6, glow: 1.2 },
+  edge: { width: 0.09, white: 0.45, glow: 3.2, ringTexture: 'assets/images/ring.png', ringShare: 0.8125 }
+}
 // The red light under the Parasite (src/client/boss-light.ts; founder, 30 Nov: "la lumière rouge qu'il y a dans la
 // cutscene sous le boss, je me demande si on peut la garder tout le temps sous lui pour l'effet dramatique"): in the
 // final the possession's own (POSSESSION_FX.light, at the strength of its hold), in the hunt a fainter one ("moins
@@ -909,6 +923,33 @@ export const TRAP_FX = {
 // - the camera, where the scene steers it (the Shooter's and the boss's): each round kicks it up `shotKick` degrees
 //   (`heavyKick` for the charged shot, with `heavyShake`), settling at `kickRecover` per second; a shake is so many
 //   degrees dying out at `shakeRecover` per second: the boss's own blow, a blow landing near, a hit taken.
+// The guns' reticles (src/client/reticle-ui.tsx), in px of the HUD: `thick` strokes round a `dot`, over a dark rim of
+// `shade`; `gap` from the centre, `open` more as a round leaves, back in `openMs`; the rifle's close to `charged` while
+// the charged shot gathers.
+export const RETICLE = {
+  thick: 2,
+  dot: 4,
+  alpha: 0.85,
+  shade: 0.35,
+  openMs: 160,
+  rifle: { gap: 9, length: 9, open: 7, charged: 4, color: { r: 1, g: 0.95, b: 0.88 } },
+  pistol: { gap: 11, length: 7, open: 5, color: { r: 0.85, g: 1, b: 0.9 } }
+}
+
+// The Bulwark's blows as they are seen (src/client/melee-fx.ts; founder, 30 Nov: "les attaques de mêlée manquent de vfx je
+// trouve, c'est dommage"): a crescent of electric light follows the maul. Each move shows at `at` ms, when its clip
+// strikes (BATON_COMBO's note), for `ms`, `size` metres across, turning `sweep` degrees; the first goes across the body,
+// the jab is a ring of force thrown ahead, the last comes down from over the head and its light stays a little longer.
+export const SLASH_FX = {
+  texture: 'assets/images/slash.png',
+  ring: 'assets/images/ring.png',
+  color: { r: 0.45, g: 0.78, b: 1 },
+  glow: 5,
+  swing: { at: 130, ms: 210, size: 4.4, sweep: 110, height: 1.15, tilt: 16 },
+  jab: { at: 170, ms: 180, size: 1.7, reach: 1.9, height: 1.25 },
+  heavy: { at: 480, ms: 240, size: 5.4, from: -80, to: 42, height: 1.0 }
+}
+
 export const HIT_FEEL = {
   minionJolt: 1,
   squash: 0.2,
@@ -1098,18 +1139,30 @@ export const SHOT_FEEL = {
   flashLifeMs: 80,
   recoilDeg: 20,
   recoilPerSecond: 9,
-  tracerSpeed: 70,
-  tracerLength: 1.6,
+  // Faster, longer and in two layers since 30 Nov (founder: "les tirs laser sont un peu génériques, lents et peu
+  // impressionnants"; the bolt was one plain box at 70 m/s, 1.6 m long): a white-hot core in a sheath of the weapon's
+  // colour (`sheath` times as wide), a line of light left on its path that thins out over `trailMs`, a light at the
+  // muzzle for `lightMs`, and where it lands sparks thrown back (`sparks`), a ring on a body (`ringSize`).
+  tracerSpeed: 165,
+  tracerLength: 3,
   tracerHeadStart: 0.9,
-  tracerWidth: 0.055,
+  tracerWidth: 0.04,
+  sheath: 3.2,
+  trailWidth: 0.05,
+  trailMs: 150,
+  heavyTrailMs: 380,
+  light: { intensity: 9000, heavy: 45000, range: 6, ms: 70 },
+  sparks: { count: 5, heavy: 9, length: 0.5, reach: 1.1, ms: 190, width: 0.03 },
+  ringSize: 0.9,
+  ringMs: 160,
   // The charged shot is its own thing since 26 Nov (founder: "un effet sur le chargement du tir chargé serait bien
   // et sur le tir en lui-même, là c'est trop similaire"). Charging: the star at the muzzle grows from `charge.from`
   // to `charge.to` metres and turns, three motes spiral in from `charge.motes` metres, the camera trembles up to
   // `charge.shake` degrees. The shot: a beam `heavyWidth` wide (it was 0.1) and `heavyLength` long instead of a
   // round, and where it lands on the mimic a ring that runs out to `shockSize` metres in `shockMs`.
-  heavyWidth: 0.2,
-  heavyLength: 4.2,
-  shockSize: 2.8,
+  heavyWidth: 0.14,
+  heavyLength: 7,
+  shockSize: 3.4,
   shockMs: 280,
   shockTexture: 'assets/images/ring.png',
   charge: { from: 0.1, to: 0.55, motes: 0.34, shake: 0.18 },

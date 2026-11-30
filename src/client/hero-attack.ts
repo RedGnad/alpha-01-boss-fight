@@ -7,6 +7,7 @@ import { showHeavyBlowRing } from './bulwark-fx'
 import { ActionEmote, playActionEmote } from './emotes'
 import { aimTurn, turnToShot } from './shooter'
 import { getAimRay, isRigActive } from './shoulder-camera'
+import { Blow, showBlow } from './melee-fx'
 import { launchBolt } from './shot-fx'
 import { playSfx, playWeaponSound, SFX } from './sounds'
 import { getMyAddress } from './state'
@@ -24,6 +25,7 @@ import { getMyAddress } from './state'
 // the lobby has nothing to hit); a pause starts it again. The server counts the damage from its own record of the
 // hits and says which move landed ('combo'): the heavy blow's landing crackles (the baton is electric).
 const COMBO_MOVES: ActionEmote[] = ['baton', 'batonJab', 'batonHeavy']
+const COMBO_BLOWS: Blow[] = ['swing', 'jab', 'heavy']
 let lastAttackAt = 0
 let comboStep = 0
 const PISTOL_GREEN = Color3.create(0.3, 1, 0.5)
@@ -41,6 +43,19 @@ function pistolMuzzle(facing: Vector3 | null = null): Vector3 | null {
   return Vector3.add(transform.position, Vector3.create(forward.x * at.forward + right.x * at.right, at.up, forward.z * at.forward + right.z * at.right))
 }
 
+// The player's own body, its feet and heading, for its blows (melee-fx.ts).
+function ownBody(): { at: Vector3; yaw: number } | null {
+  const transform = Transform.getOrNull(engine.PlayerEntity)
+  if (!transform) return null
+  const forward = Vector3.rotate(Vector3.Forward(), transform.rotation)
+  return { at: transform.position, yaw: (Math.atan2(forward.x, forward.z) * 180) / Math.PI }
+}
+
+// When this player's last blow or pistol shot left, for the reticle (reticle-ui.tsx).
+export function getLastAttackAt(): number {
+  return lastAttackAt
+}
+
 // Where a shot in the air goes: straight out of the camera, along the reticle of the shoulder camera when it is on.
 function airTarget(): Vector3 | null {
   const aim = getAimRay()
@@ -56,6 +71,7 @@ function playHeroAttack(classId: number, landed = true, target: Vector3 | null =
   if (classId === ClassId.Bulwark) {
     comboStep = now - lastAttackAt <= BATON_COMBO.windowMs ? (comboStep + 1) % COMBO_MOVES.length : 0
     playActionEmote(COMBO_MOVES[comboStep])
+    showBlow(COMBO_BLOWS[comboStep], ownBody)
     // The last move's reach, drawn on the deck (BATON_COMBO.sweep).
     if (comboStep === COMBO_MOVES.length - 1) showHeavyBlowRing()
   } else {

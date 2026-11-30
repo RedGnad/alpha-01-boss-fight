@@ -1,6 +1,6 @@
 import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { AttackKind, BOSS_SCALE, HIT_FEEL } from '../shared/config'
+import { AttackKind, BOSS_SCALE, HIT_FEEL, TELEGRAPH } from '../shared/config'
 import { insideCircle, insideLine } from '../shared/geometry'
 import { room } from '../shared/messages'
 import { floorHeight, hasLineOfSight } from '../shared/ship-layout'
@@ -21,6 +21,9 @@ type Telegraph = {
   id: number
   kind: AttackKind
   entity: Entity
+  // What fills it, and what edges it (TELEGRAPH), gone at the impact.
+  fill: Entity
+  edges: Entity[]
   x: number
   z: number
   dirX: number
@@ -75,25 +78,78 @@ function material(color: Color3, alpha: number, glow: number) {
     albedoColor: Color4.create(color.r, color.g, color.b, alpha),
     emissiveColor: color,
     emissiveIntensity: glow,
-    transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND
+    transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+    castShadows: false
   }
 }
 
+function edgeColor(color: Color3): Color3 {
+  const k = TELEGRAPH.edge.white
+  return Color3.create(color.r + (1 - color.r) * k, color.g + (1 - color.g) * k, color.b + (1 - color.b) * k)
+}
+
+// The shape in three parts (TELEGRAPH in config.ts): a dim floor for where, a bright edge on the hit's exact limit, and
+// a fill that grows from the attacker and reaches the edge as the blow lands, for when.
 function createShape(t: Telegraph): void {
   const y = floorHeight(t.x, t.z) + 0.08
+  const color = COLORS[t.kind] ?? Color3.Red()
+  const { edge } = TELEGRAPH
   if (t.kind === AttackKind.Spin) {
     Transform.create(t.entity, { position: Vector3.create(t.x, y + 0.4, t.z), scale: Vector3.create(t.radius * 2, 0.04, t.radius * 2) })
     MeshRenderer.setCylinder(t.entity)
+    Transform.create(t.fill, { position: Vector3.create(t.x, y + 0.414, t.z), scale: Vector3.create(0, 0.04, 0) })
+    MeshRenderer.setCylinder(t.fill)
+    const ring = engine.addEntity()
+    const across = (t.radius * 2) / edge.ringShare
+    Transform.create(ring, { position: Vector3.create(t.x, y + 0.45, t.z), rotation: Quaternion.fromEulerDegrees(90, 0, 0), scale: Vector3.create(across, across, 1) })
+    MeshRenderer.setPlane(ring)
+    const picture = Material.Texture.Common({ src: edge.ringTexture })
+    Material.setPbrMaterial(ring, { ...material(edgeColor(color), 1, edge.glow), texture: picture, emissiveTexture: picture, metallic: 0, roughness: 1, specularIntensity: 0 })
+    t.edges.push(ring)
   } else {
     const yaw = (Math.atan2(t.dirX, t.dirZ) * 180) / Math.PI
-    Transform.create(t.entity, {
-      position: Vector3.create(t.x + t.dirX * (t.length / 2), y, t.z + t.dirZ * (t.length / 2)),
-      rotation: Quaternion.fromEulerDegrees(0, yaw, 0),
-      scale: Vector3.create(t.width, 0.04, t.length)
-    })
+    const rotation = Quaternion.fromEulerDegrees(0, yaw, 0)
+    // `along` the line from its start, `aside` to its right, in metres.
+    const place = (along: number, aside: number, up: number) =>
+      Vector3.create(t.x + t.dirX * along + t.dirZ * aside, y + up, t.z + t.dirZ * along - t.dirX * aside)
+    Transform.create(t.entity, { position: place(t.length / 2, 0, 0), rotation, scale: Vector3.create(t.width, 0.04, t.length) })
     MeshRenderer.setBox(t.entity)
+    Transform.create(t.fill, { position: place(0, 0, 0.012), rotation, scale: Vector3.create(t.width, 0.04, 0) })
+    MeshRenderer.setBox(t.fill)
+    const line = (position: Vector3, width: number, length: number) => {
+      const entity = engine.addEntity()
+      Transform.create(entity, { position, rotation, scale: Vector3.create(width, 0.05, length) })
+      MeshRenderer.setBox(entity)
+      Material.setPbrMaterial(entity, material(edgeColor(color), 0.95, edge.glow))
+      t.edges.push(entity)
+    }
+    const inner = (t.width - edge.width) / 2
+    line(place(t.length / 2, inner, 0.02), edge.width, t.length)
+    line(place(t.length / 2, -inner, 0.02), edge.width, t.length)
+    line(place(t.length - edge.width / 2, 0, 0.02), t.width, edge.width)
   }
-  Material.setPbrMaterial(t.entity, material(COLORS[t.kind] ?? Color3.Red(), 0.25, 0.6))
+  Material.setPbrMaterial(t.entity, material(color, TELEGRAPH.floor.alpha, TELEGRAPH.floor.glow))
+  Material.setPbrMaterial(t.fill, material(color, TELEGRAPH.fill.from, TELEGRAPH.fill.glow))
+}
+
+// The fill at `progress` of the wind-up (0 to 1).
+function showFill(t: Telegraph, progress: number): void {
+  const transform = Transform.getMutable(t.fill)
+  if (t.kind === AttackKind.Spin) {
+    transform.scale = Vector3.create(t.radius * 2 * progress, 0.04, t.radius * 2 * progress)
+  } else {
+    const length = t.length * progress
+    transform.scale = Vector3.create(t.width, 0.04, length)
+    transform.position = Vector3.create(t.x + t.dirX * (length / 2), transform.position.y, t.z + t.dirZ * (length / 2))
+  }
+  const { from, to, glow } = TELEGRAPH.fill
+  Material.setPbrMaterial(t.fill, material(COLORS[t.kind] ?? Color3.Red(), from + (to - from) * progress, glow * (1 + progress)))
+}
+
+// The fill and the edges go at the impact: the flash is the whole shape's.
+function removeParts(t: Telegraph): void {
+  for (const entity of [t.fill, ...t.edges]) engine.removeEntity(entity)
+  t.edges = []
 }
 
 function onTelegraph(data: {
@@ -116,6 +172,8 @@ function onTelegraph(data: {
     id: data.id,
     kind: data.kind,
     entity: engine.addEntity(),
+    fill: engine.addEntity(),
+    edges: [],
     x: data.x,
     z: data.z,
     dirX: data.dirX,
@@ -161,6 +219,7 @@ function remove(id: number): void {
   const t = telegraphs.get(id)
   if (!t) return
   engine.removeEntity(t.entity)
+  if (!t.struck) removeParts(t)
   telegraphs.delete(id)
 }
 
@@ -182,17 +241,14 @@ export function telegraphSystem(): void {
   if (player && player.position.y > floorHeight(player.position.x, player.position.z) + AIRBORNE_MARGIN) lastAirborneAt = now
 
   for (const t of telegraphs.values()) {
-    const color = COLORS[t.kind] ?? Color3.Red()
     if (now < t.hitAt) {
-      // Wind-up: the warning grows brighter as the impact nears.
-      const progress = (now - t.createdAt) / Math.max(1, t.hitAt - t.createdAt)
-      const blink = 0.5 + 0.5 * Math.sin(now / (progress > 0.7 ? 50 : 110))
-      Material.setPbrMaterial(t.entity, material(color, 0.2 + 0.45 * progress * blink, 0.6 + 2.5 * progress))
+      showFill(t, (now - t.createdAt) / Math.max(1, t.hitAt - t.createdAt))
       continue
     }
 
     if (!t.struck) {
       t.struck = true
+      removeParts(t)
       Material.setPbrMaterial(t.entity, material(Color3.White(), 0.85, 4))
       // The blow shakes the camera of who delivers it and of who stands by it (the cameras the scene steers).
       if (t.mine || nearMe(t)) kickRig(0, t.mine ? HIT_FEEL.strikeShake : HIT_FEEL.nearStrikeShake)

@@ -1,4 +1,4 @@
-import { Billboard, BillboardMode, engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
+import { Billboard, BillboardMode, engine, Entity, LightSource, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { SHOT_FEEL } from '../shared/config'
 import { getMyAddress } from './state'
@@ -10,11 +10,13 @@ import { getGunGrip, gripRotation } from './weapons-view'
 // Docs: 3d-content-essentials/entity-positioning (parenting, attach to an avatar), advanced-rendering (textures with
 // alpha, emissive), 3d-content-essentials/billboards (the sprites face the camera).
 
-type Bolt = { entity: Entity; origin: Vector3; dir: Vector3; rot: Quaternion; at: number; end: number; width: number; length: number; heavy: boolean; impact: number; tint: Color3 }
+type Bolt = { entity: Entity; sheath: Entity; trail: Entity; trailAt: number; origin: Vector3; dir: Vector3; rot: Quaternion; at: number; end: number; width: number; length: number; heavy: boolean; impact: number; tint: Color3 }
 type Puff = { entity: Entity; at: number; size: number; tint: string }
 
-const BOLT_POOL = 6
-const PUFF_POOL = 6
+const BOLT_POOL = 12
+const PUFF_POOL = 10
+const SPARK_POOL = 40
+const RING_POOL = 5
 const PARKED = Vector3.create(0, -60, 0)
 const BOLT_COLOR = Color3.create(1, 0.85, 0.45)
 const HEAVY_COLOR = Color3.create(1, 0.3, 0.1)
@@ -35,6 +37,17 @@ let recoil = 0
 // The charged shot gathering at the muzzle: how far along it is (0 to 1), -1 when none; its motes ride the grip.
 let charge = -1
 let motes: Entity[] = []
+// Sparks thrown back from where a round lands, and the ring it leaves on a body.
+type Spark = { entity: Entity; from: Vector3; dir: Vector3; at: number; size: number; tint: string }
+const sparks: Spark[] = []
+let nextSpark = 0
+type Ring = { entity: Entity; at: number; tint: string }
+const rings: Ring[] = []
+let nextRing = 0
+// The light a round throws as it leaves the muzzle.
+let muzzleLight: Entity | null = null
+let muzzleLitAt = 0
+let muzzlePower = 0
 // The ring where a charged shot lands.
 let shock: { entity: Entity; at: number } | null = null
 
@@ -44,8 +57,15 @@ function ensurePools(): void {
     const entity = engine.addEntity()
     Transform.create(entity, { position: PARKED, scale: Vector3.Zero() })
     MeshRenderer.setBox(entity)
-    glowMaterial(entity, BOLT_COLOR)
-    bolts.push({ entity, origin: PARKED, dir: Vector3.Forward(), rot: Quaternion.Identity(), at: 0, end: 0, width: 0, length: SHOT_FEEL.tracerLength, heavy: false, impact: 0, tint: BOLT_COLOR })
+    coreMaterial(entity)
+    const sheath = engine.addEntity()
+    Transform.create(sheath, { position: PARKED, scale: Vector3.Zero() })
+    MeshRenderer.setCylinder(sheath)
+    const trail = engine.addEntity()
+    Transform.create(trail, { position: PARKED, scale: Vector3.Zero() })
+    MeshRenderer.setBox(trail)
+    sheathMaterial(sheath, trail, BOLT_COLOR)
+    bolts.push({ entity, sheath, trail, trailAt: 0, origin: PARKED, dir: Vector3.Forward(), rot: Quaternion.Identity(), at: 0, end: 0, width: 0, length: SHOT_FEEL.tracerLength, heavy: false, impact: 0, tint: BOLT_COLOR })
   }
   for (let i = 0; i < PUFF_POOL; i++) {
     const entity = engine.addEntity()
@@ -56,8 +76,83 @@ function ensurePools(): void {
   }
 }
 
-function glowMaterial(entity: Entity, color: Color3): void {
-  Material.setPbrMaterial(entity, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 3, castShadows: false })
+// The core of a bolt, white-hot whatever the weapon.
+function coreMaterial(entity: Entity): void {
+  Material.setPbrMaterial(entity, { albedoColor: Color4.White(), emissiveColor: Color3.create(1, 0.97, 0.9), emissiveIntensity: 7, castShadows: false })
+}
+
+// The sheath round it and the line it leaves, in the weapon's colour.
+function sheathMaterial(sheath: Entity, trail: Entity, color: Color3): void {
+  const glow = { emissiveColor: color, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND, castShadows: false, metallic: 0, roughness: 1 }
+  Material.setPbrMaterial(sheath, { ...glow, albedoColor: Color4.create(color.r, color.g, color.b, 0.4), emissiveIntensity: 3.5 })
+  Material.setPbrMaterial(trail, { ...glow, albedoColor: Color4.create(color.r, color.g, color.b, 0.7), emissiveIntensity: 4 })
+}
+
+// Sparks thrown back toward the shooter from where a round lands.
+function throwSparks(at: Vector3, back: Vector3, color: Color3, count: number): void {
+  const tint = `${color.r},${color.g},${color.b}`
+  for (let i = 0; i < count; i++) {
+    if (sparks.length < SPARK_POOL) {
+      const entity = engine.addEntity()
+      Transform.create(entity, { position: PARKED, scale: Vector3.Zero() })
+      MeshRenderer.setBox(entity)
+      sparks.push({ entity, from: PARKED, dir: Vector3.Up(), at: 0, size: 1, tint: '' })
+    }
+    const spark = sparks[nextSpark % sparks.length]
+    nextSpark = (nextSpark + 1) % SPARK_POOL
+    if (spark.tint !== tint) {
+      spark.tint = tint
+      Material.setPbrMaterial(spark.entity, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 5, castShadows: false })
+    }
+    const wild = () => (Math.random() * 2 - 1) * 1.1
+    spark.dir = Vector3.normalize(Vector3.create(back.x * 0.6 + wild(), back.y * 0.6 + Math.abs(wild()) * 0.8, back.z * 0.6 + wild()))
+    spark.from = at
+    spark.at = Date.now()
+    spark.size = 0.6 + Math.random() * 0.7
+  }
+}
+
+// A ring facing the camera where a round lands on a body.
+function ringAt(at: Vector3, color: Color3): void {
+  if (rings.length < RING_POOL) {
+    const entity = engine.addEntity()
+    Transform.create(entity, { position: PARKED, scale: Vector3.Zero() })
+    MeshRenderer.setPlane(entity)
+    Billboard.create(entity, { billboardMode: BillboardMode.BM_ALL })
+    rings.push({ entity, at: 0, tint: '' })
+  }
+  const ring = rings[nextRing % rings.length]
+  nextRing = (nextRing + 1) % RING_POOL
+  const tint = `${color.r},${color.g},${color.b}`
+  if (ring.tint !== tint) {
+    ring.tint = tint
+    Material.setPbrMaterial(ring.entity, {
+      texture: Material.Texture.Common({ src: SHOT_FEEL.shockTexture }),
+      emissiveTexture: Material.Texture.Common({ src: SHOT_FEEL.shockTexture }),
+      albedoColor: Color4.create(color.r, color.g, color.b, 1),
+      emissiveColor: color,
+      emissiveIntensity: 4,
+      metallic: 0,
+      roughness: 1,
+      specularIntensity: 0,
+      transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+      castShadows: false
+    })
+  }
+  ring.at = Date.now()
+  Transform.getMutable(ring.entity).position = at
+}
+
+function lightMuzzle(at: Vector3, color: Color3, heavy: boolean): void {
+  if (muzzleLight === null) {
+    muzzleLight = engine.addEntity()
+    Transform.create(muzzleLight, { position: at })
+    LightSource.create(muzzleLight, { type: LightSource.Type.Point({}), color, intensity: 0, range: SHOT_FEEL.light.range })
+  }
+  Transform.getMutable(muzzleLight).position = at
+  LightSource.getMutable(muzzleLight).color = color
+  muzzlePower = heavy ? SHOT_FEEL.light.heavy : SHOT_FEEL.light.intensity
+  muzzleLitAt = Date.now()
 }
 
 // The star: two quads facing the camera, the second smaller and turned, so it has body (Rob a Base's flash).
@@ -144,7 +239,7 @@ export function launchBolt(from: Vector3, to: Vector3, onTarget: boolean, heavy:
   const bolt = bolts[nextBolt]
   nextBolt = (nextBolt + 1) % bolts.length
   const tint = color ?? (heavy ? HEAVY_COLOR : BOLT_COLOR)
-  if (bolt.tint !== tint) glowMaterial(bolt.entity, tint)
+  if (bolt.tint !== tint) sheathMaterial(bolt.sheath, bolt.trail, tint)
   bolt.tint = tint
   bolt.origin = from
   bolt.dir = Vector3.scale(line, 1 / end)
@@ -154,6 +249,8 @@ export function launchBolt(from: Vector3, to: Vector3, onTarget: boolean, heavy:
   bolt.width = heavy ? SHOT_FEEL.heavyWidth : SHOT_FEEL.tracerWidth
   bolt.length = heavy ? SHOT_FEEL.heavyLength : SHOT_FEEL.tracerLength
   bolt.heavy = heavy && onTarget
+  bolt.trailAt = 0
+  lightMuzzle(from, tint, heavy)
   bolt.impact = onTarget ? SHOT_FEEL.impactSize * (heavy ? 1.6 : 1) : SHOT_FEEL.wallImpactSize
   placeBolt(bolt, Math.min(SHOT_FEEL.tracerHeadStart, end))
 }
@@ -164,7 +261,29 @@ function placeBolt(bolt: Bolt, head: number): void {
   const transform = Transform.getMutable(bolt.entity)
   transform.position = Vector3.add(bolt.origin, Vector3.scale(bolt.dir, mid))
   transform.rotation = bolt.rot
-  transform.scale = Vector3.create(bolt.width, bolt.width, Math.max(0.01, head - tail))
+  const length = Math.max(0.01, head - tail)
+  transform.scale = Vector3.create(bolt.width, bolt.width, length)
+  // The sheath, a cylinder along its own Y, a little shorter than the core so the tips are white.
+  const sheath = Transform.getMutable(bolt.sheath)
+  sheath.position = transform.position
+  sheath.rotation = Quaternion.multiply(bolt.rot, Quaternion.fromEulerDegrees(90, 0, 0))
+  sheath.scale = Vector3.create(bolt.width * SHOT_FEEL.sheath, length * 0.94, bolt.width * SHOT_FEEL.sheath)
+  // The line of light behind it, from the muzzle to its tail.
+  placeTrail(bolt, tail, 1)
+}
+
+function placeTrail(bolt: Bolt, length: number, share: number): void {
+  const trail = Transform.getMutable(bolt.trail)
+  const width = SHOT_FEEL.trailWidth * (bolt.width / SHOT_FEEL.tracerWidth) * share
+  trail.position = Vector3.add(bolt.origin, Vector3.scale(bolt.dir, length / 2))
+  trail.rotation = bolt.rot
+  trail.scale = Vector3.create(width, width, Math.max(0.01, length))
+}
+
+function park(entity: Entity): void {
+  const transform = Transform.getMutable(entity)
+  transform.position = PARKED
+  transform.scale = Vector3.Zero()
 }
 
 function burst(at: Vector3, size: number, color: Color3): void {
@@ -281,7 +400,50 @@ export function shotFxSystem(dt: number): void {
     }
   }
 
+  if (muzzleLight !== null && muzzleLitAt > 0) {
+    const k = (now - muzzleLitAt) / SHOT_FEEL.light.ms
+    LightSource.getMutable(muzzleLight).intensity = muzzlePower * Math.max(0, 1 - k)
+    if (k >= 1) muzzleLitAt = 0
+  }
+
+  for (const spark of sparks) {
+    if (spark.at === 0) continue
+    const k = (now - spark.at) / SHOT_FEEL.sparks.ms
+    if (k >= 1) {
+      spark.at = 0
+      park(spark.entity)
+      continue
+    }
+    const out = 1 - (1 - k) * (1 - k)
+    const length = SHOT_FEEL.sparks.length * spark.size * (1 - k)
+    const transform = Transform.getMutable(spark.entity)
+    transform.position = Vector3.add(spark.from, Vector3.scale(spark.dir, SHOT_FEEL.sparks.reach * spark.size * out + length / 2))
+    transform.rotation = Quaternion.fromLookAt(Vector3.Zero(), spark.dir)
+    const width = SHOT_FEEL.sparks.width * (1 - k * 0.6)
+    transform.scale = Vector3.create(width, width, Math.max(0.02, length))
+  }
+
+  for (const ring of rings) {
+    if (ring.at === 0) continue
+    const k = (now - ring.at) / SHOT_FEEL.ringMs
+    if (k >= 1) {
+      ring.at = 0
+      park(ring.entity)
+      continue
+    }
+    const size = SHOT_FEEL.ringSize * (0.25 + 0.75 * (1 - (1 - k) * (1 - k)))
+    Transform.getMutable(ring.entity).scale = Vector3.create(size, size, 1)
+  }
+
   for (const bolt of bolts) {
+    // The line a landed bolt leaves thins out.
+    if (bolt.trailAt > 0) {
+      const k = (now - bolt.trailAt) / (bolt.width > SHOT_FEEL.tracerWidth ? SHOT_FEEL.heavyTrailMs : SHOT_FEEL.trailMs)
+      if (k >= 1) {
+        bolt.trailAt = 0
+        park(bolt.trail)
+      } else placeTrail(bolt, bolt.end, (1 - k) * (1 - k))
+    }
     if (bolt.at === 0) continue
     const head = SHOT_FEEL.tracerHeadStart + ((now - bolt.at) / 1000) * SHOT_FEEL.tracerSpeed
     if (head < bolt.end) {
@@ -289,12 +451,15 @@ export function shotFxSystem(dt: number): void {
       continue
     }
     bolt.at = 0
-    const transform = Transform.getMutable(bolt.entity)
-    transform.position = PARKED
-    transform.scale = Vector3.Zero()
+    bolt.trailAt = now
+    park(bolt.entity)
+    park(bolt.sheath)
     const at = Vector3.add(bolt.origin, Vector3.scale(bolt.dir, bolt.end))
-    burst(at, bolt.impact * (bolt.heavy ? 1.4 : 1), bolt.impact >= SHOT_FEEL.impactSize ? HIT_COLOR : WALL_COLOR)
+    const onBody = bolt.impact >= SHOT_FEEL.impactSize
+    burst(at, bolt.impact * (bolt.heavy ? 1.4 : 1), onBody ? HIT_COLOR : WALL_COLOR)
+    throwSparks(at, Vector3.scale(bolt.dir, -1), bolt.tint, bolt.width > SHOT_FEEL.tracerWidth ? SHOT_FEEL.sparks.heavy : SHOT_FEEL.sparks.count)
     if (bolt.heavy) shockAt(at)
+    else if (onBody) ringAt(at, bolt.tint)
   }
 
   for (const puff of puffs) {

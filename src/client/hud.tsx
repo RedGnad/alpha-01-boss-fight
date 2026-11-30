@@ -38,8 +38,8 @@ import { ConsoleLook, consoleLook, isPurgeTime } from './consoles-view'
 import { SpectatorPanel } from './spectator-ui'
 import { getRevealText } from './final-view'
 import { getHurtFeedback, isHitMarkerShowing } from './hit-feedback'
-import { ALERT, Chip, Corruption, Frame, GREY, HudBar, HudTheme, hudTheme, MIMIC_COLOR, Rgb, rgba, spaced, Txt } from './hud-style'
-import { isShooterAiming } from './shooter'
+import { ALERT, Chip, Corruption, Frame, GREY, HudBar, HudTheme, hudTheme, MIMIC_COLOR, Rgb, rgba, ScreenCentre, spaced, Txt } from './hud-style'
+import { Reticle } from './reticle-ui'
 import { isRigActive } from './shoulder-camera'
 import {
   displayName,
@@ -494,21 +494,6 @@ function hasLeaderboard(): boolean {
 }
 
 // Four short ticks around the screen centre: a hit landed (yellow).
-// What stands at the true centre of the window, whatever its shape: the children are placed from that point. The HUD's
-// own pixels are those of a 16:9 screen scaled to the window, so a fixed (960, 540) is the centre of a 16:9 window
-// only: in a taller one the aiming dot stood above the point the rounds go to (founder, 30 Nov: "l'axe du tir n'est pas
-// forcément aligné avec le viseur... quand on tire loin je vois le tir qui part vers le bas"; measured on a 1300 x 794
-// picture: the dot at 366, the centre at 397).
-function ScreenCentre(props: { children?: ReactEcs.JSX.ReactNode }) {
-  return (
-    <UiEntity
-      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
-    >
-      <UiEntity uiTransform={{ width: 0, height: 0, pointerFilter: 'none' }}>{props.children}</UiEntity>
-    </UiEntity>
-  )
-}
-
 function HitMarker() {
   const color = Color4.create(1, 0.85, 0.2, 1)
   const tick = (top: number, left: number) => (
@@ -560,7 +545,7 @@ function Hud() {
   }
 
   const status = !synced ? 'Connecting...' : !alive ? 'Server waking up...' : ''
-  const aiming = isShooterAiming() || (isMeBoss() && isRigActive())
+  const bossAiming = isMeBoss() && isRigActive()
   const hurt = getHurtFeedback()
   const purgeCountdown = getPurgeCountdown()
   const purgeFlash = getPurgeFlash()
@@ -631,7 +616,8 @@ function Hud() {
         </UiEntity>
       ) : null}
 
-      {aiming ? (
+      <Reticle />
+      {bossAiming ? (
         <ScreenCentre>
           <UiEntity uiTransform={{ positionType: 'absolute', position: { top: -3, left: -3 }, width: 6, height: 6, pointerFilter: 'none' }} uiBackground={{ color: WHITE }} />
         </ScreenCentre>

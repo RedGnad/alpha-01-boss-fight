@@ -40,6 +40,7 @@ import { setupSky } from './sky'
 import { setupShipSpace, shipSpaceSystem } from './ship-space'
 import { possessedMimicSystem } from './mimic'
 import { shooterSystem } from './shooter'
+import { meleeFxSystem } from './melee-fx'
 import { shotFxSystem } from './shot-fx'
 import { minionsViewSystem, setupMinionsView } from './minions-view'
 import { setupSummonView, summonSystem } from './summon-view'
@@ -116,6 +117,7 @@ export function initClient(): void {
   engine.addSystem(heroControlSystem)
   engine.addSystem(shooterSystem)
   engine.addSystem(shotFxSystem)
+  engine.addSystem(meleeFxSystem)
   engine.addSystem(minionsViewSystem)
   engine.addSystem(summonSystem)
   engine.addSystem(bossControlSystem)

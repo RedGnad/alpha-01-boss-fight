@@ -173,3 +173,18 @@ export function Corruption(props: { theme: HudTheme }) {
     </UiEntity>
   )
 }
+
+// What stands at the true centre of the window, whatever its shape: the children are placed from that point. The HUD's
+// own pixels are those of a 16:9 screen scaled to the window, so a fixed (960, 540) is the centre of a 16:9 window
+// only: in a taller one the aiming dot stood above the point the rounds go to (founder, 30 Nov: "l'axe du tir n'est pas
+// forcément aligné avec le viseur... quand on tire loin je vois le tir qui part vers le bas"; measured on a 1300 x 794
+// picture: the dot at 366, the centre at 397).
+export function ScreenCentre(props: { children?: ReactEcs.JSX.ReactNode }) {
+  return (
+    <UiEntity
+      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+    >
+      <UiEntity uiTransform={{ width: 0, height: 0, pointerFilter: 'none' }}>{props.children}</UiEntity>
+    </UiEntity>
+  )
+}
