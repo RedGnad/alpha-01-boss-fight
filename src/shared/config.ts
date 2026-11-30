@@ -1143,7 +1143,10 @@ export const SHOT_FEEL = {
   // impressionnants"; the bolt was one plain box at 70 m/s, 1.6 m long): a white-hot core in a sheath of the weapon's
   // colour (`sheath` times as wide), a line of light left on its path that thins out over `trailMs`, a light at the
   // muzzle for `lightMs`, and where it lands sparks thrown back (`sparks`), a ring on a body (`ringSize`).
+  // `rifleSpeed`: the Shooter's rounds, faster still (founder, the same evening: "augmenter un peu encore la vitesse des
+  // laser du shooter en particulier"; 165 as the pistol's).
   tracerSpeed: 165,
+  rifleSpeed: 250,
   tracerLength: 3,
   tracerHeadStart: 0.9,
   tracerWidth: 0.04,

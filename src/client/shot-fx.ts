@@ -10,7 +10,7 @@ import { getGunGrip, gripRotation } from './weapons-view'
 // Docs: 3d-content-essentials/entity-positioning (parenting, attach to an avatar), advanced-rendering (textures with
 // alpha, emissive), 3d-content-essentials/billboards (the sprites face the camera).
 
-type Bolt = { entity: Entity; sheath: Entity; trail: Entity; trailAt: number; origin: Vector3; dir: Vector3; rot: Quaternion; at: number; end: number; width: number; length: number; heavy: boolean; impact: number; tint: Color3 }
+type Bolt = { entity: Entity; sheath: Entity; trail: Entity; trailAt: number; origin: Vector3; dir: Vector3; rot: Quaternion; at: number; end: number; speed: number; width: number; length: number; heavy: boolean; impact: number; tint: Color3 }
 type Puff = { entity: Entity; at: number; size: number; tint: string }
 
 const BOLT_POOL = 12
@@ -65,7 +65,7 @@ function ensurePools(): void {
     Transform.create(trail, { position: PARKED, scale: Vector3.Zero() })
     MeshRenderer.setBox(trail)
     sheathMaterial(sheath, trail, BOLT_COLOR)
-    bolts.push({ entity, sheath, trail, trailAt: 0, origin: PARKED, dir: Vector3.Forward(), rot: Quaternion.Identity(), at: 0, end: 0, width: 0, length: SHOT_FEEL.tracerLength, heavy: false, impact: 0, tint: BOLT_COLOR })
+    bolts.push({ entity, sheath, trail, trailAt: 0, origin: PARKED, dir: Vector3.Forward(), rot: Quaternion.Identity(), at: 0, end: 0, speed: SHOT_FEEL.tracerSpeed, width: 0, length: SHOT_FEEL.tracerLength, heavy: false, impact: 0, tint: BOLT_COLOR })
   }
   for (let i = 0; i < PUFF_POOL; i++) {
     const entity = engine.addEntity()
@@ -246,6 +246,7 @@ export function launchBolt(from: Vector3, to: Vector3, onTarget: boolean, heavy:
   bolt.rot = Quaternion.fromLookAt(from, to)
   bolt.at = Date.now()
   bolt.end = end
+  bolt.speed = color ? SHOT_FEEL.tracerSpeed : SHOT_FEEL.rifleSpeed
   bolt.width = heavy ? SHOT_FEEL.heavyWidth : SHOT_FEEL.tracerWidth
   bolt.length = heavy ? SHOT_FEEL.heavyLength : SHOT_FEEL.tracerLength
   bolt.heavy = heavy && onTarget
@@ -445,7 +446,7 @@ export function shotFxSystem(dt: number): void {
       } else placeTrail(bolt, bolt.end, (1 - k) * (1 - k))
     }
     if (bolt.at === 0) continue
-    const head = SHOT_FEEL.tracerHeadStart + ((now - bolt.at) / 1000) * SHOT_FEEL.tracerSpeed
+    const head = SHOT_FEEL.tracerHeadStart + ((now - bolt.at) / 1000) * bolt.speed
     if (head < bolt.end) {
       placeBolt(bolt, head)
       continue
