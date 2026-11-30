@@ -102,8 +102,12 @@ export const SFX = {
   // Redone on 26 Nov from real recordings (founder: "le sfx du tir est vraiment nul"; it was two sine sweeps): a
   // gunshot's crack, a struck spring's sweep, a zap (build-mimic-sounds.py, rifle_D). Since 28 Nov his pick by ear on
   // the listening page, heard there in bursts at the rifle's own rate (code F4: Kenney's Sci-fi Sounds,
-  // laserSmall_003, CC0).
+  // laserSmall_003, CC0), until 30 Nov ("ça fait trop jouet"): rifle_D again, his pick F5 on the third page.
   shot: 'assets/sounds/game/gun-shot.ogg',
+  // The Shooter's charged shot (founder, 30 Nov: "un autre son pour le charged shot ce serait super aussi"; it
+  // played the rifle's sound, louder): the rifle made deeper and longer, his pick C1 on the fourth listening page
+  // (build-mimic-sounds.py, charged_A). Heard by the one who fires it: the others are not told a shot was charged.
+  chargedShot: 'assets/sounds/game/charged-shot.ogg',
   hitmark: 'assets/sounds/game/hit-mark.ogg'
 }
 

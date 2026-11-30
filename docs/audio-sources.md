@@ -50,11 +50,11 @@ first round). Each layer's cut, pitch, shift and level is in the script.
 | Freesound | Title | Author | Licence | Used in |
 |---|---|---|---|---|
 | [271370](https://freesound.org/people/inoshirodesign/sounds/271370/) | singing bowl strike sound | inoshirodesign | CC0 | `mimic-windup.ogg`, `baton-hit.ogg` |
-| [136542](https://freesound.org/people/JoelAudio/sounds/136542/) | ELECTRIC_ZAP_001.wav | JoelAudio | CC0 | `mimic-windup.ogg`, `baton-swing.ogg`, `gun-shot.ogg`, `baton-hit.ogg` |
-| [166191](https://freesound.org/people/ShawnyBoy/sounds/166191/) | Gunshot 4.wav | ShawnyBoy | CC0 | `gun-shot.ogg` (since 26 Nov) |
-| [160902](https://freesound.org/people/LDNsoundproduction/sounds/160902/) | spring reverb 1.wav | LDNsoundproduction | CC0 | `gun-shot.ogg` (since 26 Nov) |
+| [136542](https://freesound.org/people/JoelAudio/sounds/136542/) | ELECTRIC_ZAP_001.wav | JoelAudio | CC0 | `mimic-windup.ogg`, `baton-swing.ogg`, `gun-shot.ogg`, `charged-shot.ogg`, `baton-hit.ogg` |
+| [166191](https://freesound.org/people/ShawnyBoy/sounds/166191/) | Gunshot 4.wav | ShawnyBoy | CC0 | `gun-shot.ogg` (26 to 28 Nov, and since 30 Nov), `charged-shot.ogg` |
+| [160902](https://freesound.org/people/LDNsoundproduction/sounds/160902/) | spring reverb 1.wav | LDNsoundproduction | CC0 | `gun-shot.ogg` (26 to 28 Nov, and since 30 Nov), `charged-shot.ogg` |
 | [209772](https://freesound.org/people/Johnnyfarmer/sounds/209772/) | Metal Boom | Johnnyfarmer | CC0 | `mimic-slam.ogg`, `mimic-contact.ogg`, `possession.ogg` |
-| [215571](https://freesound.org/people/bendavisdrumguy@gmail.com/sounds/215571/) | Bowed Cymbal 1 - Low.wav | bendavisdrumguy@gmail.com | CC0 | `mimic-slam.ogg` |
+| [215571](https://freesound.org/people/bendavisdrumguy@gmail.com/sounds/215571/) | Bowed Cymbal 1 - Low.wav | bendavisdrumguy@gmail.com | CC0 | `mimic-slam.ogg`, `possession.ogg` |
 | [60013](https://freesound.org/people/qubodup/sounds/60013/) | Whoosh | qubodup | CC0 | `mimic-spin.ogg`, `mimic-dash.ogg`, `baton-swing.ogg` |
 | [94562](https://freesound.org/people/carthach/sounds/94562/) | bowed_hihat5.wav | carthach | CC0 | `mimic-spin.ogg` |
 | [264592](https://freesound.org/people/vacuumfan7072/sounds/264592/) | servomotor.wav | vacuumfan7072 | CC0 | `mimic-dash.ogg` |
@@ -160,13 +160,24 @@ actuel | matraque touche : pas choisi | tir qui touche : pas choisi".
 | Kenney pack (CC0) | File | Used in | Processing |
 |---|---|---|---|
 | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | `scratch_003.ogg` (R8) | `radio-in.ogg`, 0.12 s | as it is, faded out, peak -1.5 dBFS before encoding |
-| [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | `laserSmall_003.ogg` (F4) | `gun-shot.ogg`, 0.30 s | the same |
+| [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | `laserSmall_003.ogg` (F4) | `gun-shot.ogg`, 0.30 s, from 28 to 30 Nov only (see below) | the same |
 | [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | `laserSmall_001.ogg` (P2) | `medic-shot.ogg`, 0.24 s | the same |
 
 They replace `radio_in_B` (the walkie-talkie recordings of "Earth's radio" above, no longer in the game), `rifle_D`
 and `pistol_A` (their recipes stay in `build-mimic-sounds.py`). Installed by `build-mimic-sounds.py <work dir> --install
 radio-in gun-shot medic-shot`. The baton's swing, its hit and the tick of a shot that hits keep the game's sounds.
 Checked by their length and level; chosen by his ear, not heard by me.
+
+The rifle went back to `rifle_D` on 30 Nov (the founder, of his own picks of 28 Nov for the two guns: "ça fait trop
+jouet"; on a third listening page he chose F5, which is `rifle_D`, and kept the Medic's pistol as it is): `gun-shot.ogg`
+is again the designed sound made of 166191, 160902 and 136542 above, 0.42 s. The charged shot has its own sound since
+the same evening ("un autre son pour le charged shot ce serait super aussi"; it played the rifle's, louder):
+`charged-shot.ogg` is `charged_A`, the same three recordings pitched down and held longer over a sub drop, 0.8 s, his
+pick C1 of three on a fourth listening page (the other two: a discharge with the electricity 341666, a cannon with the
+metal boom 209772). Checked by spectrogram (a click and a high whistle removed before he heard them), chosen by his
+ear, not heard by me. Kenney's `laserSmall_003.ogg` is no
+longer in the game. The same evening the possession's sound took a roar at the reveal (`possession_D`: the ninth
+round's sound, then the low bowed cymbal 215571 and the metal boom 209772 over a sub drop, 4.4 s).
 
 ## The mimic's death and the berserk (28 Nov 2026)
 

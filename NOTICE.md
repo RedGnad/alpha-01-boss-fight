@@ -136,11 +136,11 @@ outside material.
 
 ## Kenney audio packs
 
-Three sounds are Kenney's (https://kenney.nl/assets, downloaded 28 Nov 2026), released under Creative Commons Zero
+Two sounds are Kenney's (https://kenney.nl/assets, downloaded 28 Nov 2026), released under Creative Commons Zero
 (CC0), each pack's `License.txt` kept beside its source in `tools/audio/src/kenney/`: from "Sci-fi Sounds",
-`laserSmall_003` (`assets/sounds/game/gun-shot.ogg`, the Shooter's rifle and the turrets) and `laserSmall_001`
-(`medic-shot.ogg`, the Medic's pistol); from "Interface Sounds", `scratch_003` (`radio-in.ogg`, Earth's radio in the
-arrival). Trimmed, faded and levelled, otherwise as they are. Credit is not required; it is given here because the
+`laserSmall_001` (`assets/sounds/game/medic-shot.ogg`, the Medic's pistol); from "Interface Sounds", `scratch_003`
+(`radio-in.ogg`, Earth's radio in the arrival). A third, `laserSmall_003`, was the Shooter's rifle from 28 to 30 Nov
+2026 and is no longer in the game. Trimmed, faded and levelled, otherwise as they are. Credit is not required; it is given here because the
 sounds are Kenney's.
 
 ## Font "Chakra Petch"

@@ -189,7 +189,7 @@ function shoot(charged = false): void {
   if (!charged && now - lastShotAt < WEAPONS.gun.cooldownMs) return
   lastShotAt = now
   // The round: sound, flash, kick, and the arms' firing loop (no animation per round: Rob a Base's rule).
-  playSfx(SFX.shot, charged ? 1 : 0.7)
+  playSfx(charged ? SFX.chargedShot : SFX.shot, charged ? 1 : 0.7)
   muzzleFlash(charged)
   kickRig(charged ? HIT_FEEL.heavyKick : HIT_FEEL.shotKick, charged ? HIT_FEEL.heavyShake : 0)
   burstUntil = now + SHOT_FEEL.burstEndMs

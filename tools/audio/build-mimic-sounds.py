@@ -608,6 +608,31 @@ DESIGNS.update({
     ]),
 })
 
+# Twelfth round (founder, 30 Nov: "un autre son pour le charged shot ce serait super aussi"; the charged shot played
+# the rifle's own sound, louder). One big shot after a second of charge, in the rifle's own family so it reads as
+# the same weapon: A the rifle itself made deeper and longer; B a discharge, the crack then electricity running out
+# of it; C a cannon, a metal boom under the crack.
+DESIGNS.update({
+    'charged_A': (0.8, [
+        layer('166191', dur=LASTS(0.62, 0.85), pitch=0.85, gain=1.0, fx='highpass=f=70,afade=t=out:st=0.12:d=0.5'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.7, 1.05), pitch=1.05, gain=0.85, fx='highpass=f=350,afade=t=out:st=0.2:d=0.5'),
+        layer('136542', dur=LASTS(0.16, 1.2), pitch=1.2, gain=0.35, fx='highpass=f=1200'),
+        synth(SUB(0.4, 95, 34, 8), 0.4, gain=0.7, fx='afade=t=out:st=0.22:d=0.18'),
+    ]),
+    'charged_B': (0.85, [
+        layer('166191', dur=LASTS(0.3, 1.1), pitch=1.1, gain=0.9, fx='highpass=f=100,afade=t=out:st=0.05:d=0.25'),
+        layer('341666', dur=LASTS(0.7, 0.9), pitch=0.9, gain=0.8, fx='highpass=f=300,lowpass=f=6000,afade=t=out:st=0.15:d=0.55', delay=0.02),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.6, 1.3), pitch=1.3, gain=0.6, fx='highpass=f=500,afade=t=out:st=0.15:d=0.45'),
+        synth(SUB(0.3, 110, 40, 10), 0.3, gain=0.6, fx='afade=t=out:st=0.15:d=0.15'),
+    ]),
+    'charged_C': (0.9, [
+        layer('209772', dur=LASTS(0.8, 0.75), pitch=0.75, gain=1.0, fx='afade=t=out:st=0.2:d=0.6'),
+        layer('166191', dur=LASTS(0.45, 0.95), pitch=0.95, gain=0.9, fx='highpass=f=90,afade=t=out:st=0.08:d=0.37'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.5, 1.5), pitch=1.5, gain=0.45, fx='highpass=f=700,afade=t=out:st=0.12:d=0.38'),
+        synth(SUB(0.5, 75, 28, 6), 0.5, gain=0.8, fx='afade=t=out:st=0.28:d=0.22'),
+    ]),
+})
+
 # Earth's transmissions (founder, 28 Nov: the briefing's lines played the interface's click, the consoles' sound): a
 # radio channel opening, from real recordings of walkie-talkies (fetch-radio-sources.py): the key's click, a short
 # burst of static, then the channel's static dying away, all three held in a voice channel's band. No tone: a first
@@ -626,7 +651,7 @@ DESIGNS.update({
 # What the game uses, installed under these names by --install (founder's picks by ear, 24 Nov: rounds 2 to 4, the
 # Medic's pistol A, the rifle B; the wind-up D and the hurt C replace the voice-like ones, see the fifth round).
 CHOSEN = {
-    'rifle_D': 'gun-shot', 'windup_D': 'mimic-windup', 'slam_A': 'mimic-slam', 'spin_A': 'mimic-spin', 'dash_B': 'mimic-dash',
+    'rifle_D': 'gun-shot', 'charged_A': 'charged-shot', 'windup_D': 'mimic-windup', 'slam_A': 'mimic-slam', 'spin_A': 'mimic-spin', 'dash_B': 'mimic-dash',
     'struck_A': 'mimic-contact', 'possession_D': 'possession', 'hurt_C': 'hurt', 'bite_B': 'minion-bite',
     'baton_A': 'baton-swing', 'hit_melee_C': 'baton-hit', 'summon_A': 'mimic-summon', 'airlock_D': 'door', 'capsule_A': 'capsule-door', 'purge_A': 'purge-blast', 'landing_A': 'landing', 'death_A': 'mimic-death', 'berserk_A': 'mimic-berserk',
 }
