@@ -4,8 +4,8 @@ import { ClassId, CLASS_INFO } from '../shared/classes'
 import { AttackKind, BOSS_SCALE, FEEDBACK, MIMIC, MimicAction, WEAPONS } from '../shared/config'
 import { room } from '../shared/messages'
 import { tryHeroAttack } from './hero-attack'
-import { possessionBodyScale } from './possession-fx'
-import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, Pose, setPose, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged } from './mimic-visual'
+import { possessionBodyScale, possessionRoar } from './possession-fx'
+import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, Pose, setPose, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged, setRoar } from './mimic-visual'
 import { playMimicStep } from './sounds'
 import { isEndCinematicRunning } from './end-cinematic'
 import { findPlayerEntity, getBossRig, getMatchState, getMimic, getMyAddress, getMyPlayer } from './state'
@@ -178,6 +178,7 @@ export function possessedMimicSystem(dt: number): void {
   const pose = currentPose()
   setPose(visual.body, pose)
   // The body's frame is the base's own (it does not turn): a move's direction and the walk are given as they are.
+  setRoar(visual.body, possessionRoar())
   const bossEntity = findPlayerEntity(rig.address)
   const bossAt = bossEntity !== null ? Transform.getOrNull(bossEntity)?.position : undefined
   if (animateMimicVisual(visual.body, dt, 1, bossMotion(visual, rig.address, dt), Quaternion.Identity(), bossAt ?? null, visual.mine) > 0) {

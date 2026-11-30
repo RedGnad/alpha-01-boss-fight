@@ -20,7 +20,11 @@ export const LAUNCH_SECONDS = 5
 // 8 s since 27 Nov (it was 5): the entrance is a cutscene of four shots (ENTRANCE_SHOT).
 export const ENTRANCE_SECONDS = 8
 export const HUNT_SECONDS = 105
-export const SWITCH_SECONDS = 3
+// 4.6 s since 30 Nov (it was 3: 2.6 s of possession, then 0.4 s on the new boss; founder: "la fin de la cutscene de
+// possession doit être plus dramatique car des fois on comprend même pas que le joueur est devenu le boss, ça passe
+// trop vite, alors que c'est justement notre moment le plus différenciateur"): two seconds on the boss that stands
+// in the host's place (POSSESSION_FX.reveal).
+export const SWITCH_SECONDS = 4.6
 // The switch begins with the rush (founder, 21 Nov: no teleport, the mimic goes for its host wherever it is): the drawn
 // host is known at once, the hunt's mimic turns the mimic's red, stops attacking, takes no damage and runs at the host
 // along the corridors, fast enough to arrive within maxSeconds from anywhere (at least minSpeed m/s); within
@@ -108,6 +112,9 @@ export const SHIP_NAMES = {
 // The ring of light at the top of the lobby's dome, two nodes of the shell (tools/ship/round/build-polar-shell.py): it
 // casts no shadow (founder, 24 Nov: "je veux pas son ombre portée", the ring itself stays).
 export const LOBBY_CROWN_NODES = ['LobbyCrownRing', 'LobbyCrownTrim']
+// The Parasite's growths on the walls and pillars, one node of the shell: its matter is replaced in the game
+// (class-pads.ts) by the Parasite's own (mimic-visual.ts, parasiteMatter).
+export const GROWTHS_NODE = 'Mimic growths'
 
 // The mimic (page 2).
 export enum MimicMode {
@@ -921,6 +928,19 @@ export const HIT_FEEL = {
 // No camera shot and no hold since the founder's test of 20 Nov ("trop long, on pourrait la couper"): the doors close
 // at doorSpeed (their clips last 2 s at speed 1), a dense burst of smoke fills the capsule at once, the doors open
 // again after closeMs + smokeMs. changeMs is the whole change, for the server's wait before the match.
+// Each class's sign painted on the back wall of its capsule, in place of the floating texts, which are emptied
+// (founder, 30 Nov: "de grosses icônes signifiantes au fond des capsules... qui fait comprendre en un clin d'oeil ce
+// que c'est", then of a first glowing plane hung in the capsule: "pas bien collées au fond de la paroi et pas au
+// milieu centrées... un logo comme en peinture et pas un truc qui glow"). A small model per class
+// (tools/ui/make-class-signs.py: a shield, a sight, a cross, as a matt stencil on a patch of the wall's own curve),
+// stood on the back wall's `axis` in the capsule's own frame, its middle `height` up. Measured on the capsule's
+// model: the back wall is a cylinder of 0.93 m round a point 0.30 m to the side of the model's origin and 0.27 m
+// behind it.
+export const CLASS_SIGN = {
+  model: (className: string) => `assets/Models/ui/class-sign-${className.toLowerCase()}.glb`,
+  axis: { x: -0.3, z: -0.27 },
+  height: 1.85
+}
 export const CLASS_CAPSULE = {
   // The capsule repainted to the ship's look (founder, 21 Nov: "ça correspond pas à fond à notre DA", validated the
   // same day), its door clips kept: the composite loads the copy made by tools/ship/make-capsule-ship.py (dark metal,
@@ -1177,7 +1197,9 @@ export const OBJECTIVE_ALERT = {
 // The Parasite's matter since 30 Nov (founder, of four tries walked round in a local window, today's body, spikes,
 // a flowing surface, both: "j'aime bien le quatrième"; his brief: "sur la forme des boules, par exemple en prenant
 // exemple sur le ferrofluid, et ça devrait être animé... si on ajoute une texture elle devra être mouvante", no lava,
-// no cracks). On the big body only, the small ones keep their plain black.
+// no cracks). The matter is on the big body, on the small ones and on the wall growths; it slides on the big body's
+// spheres only (the cost, measured); the spikes and the thorns are the big body's (founder, the same evening: the
+// small ones keep their own shape, their matter follows the new look).
 // - flow: a faint dark sheen and its relief (tools/vfx/make-flow-textures.py) slide over every sphere and spike,
 //   each its own way, `speed` of the image a second, so the lights' reflections crawl over the black matter.
 // - spikes: `count` black cones spread round the clump, their feet `root` inside it. At rest each is `rest` long and
@@ -1194,14 +1216,25 @@ export const PARASITE_MATTER = {
   // first, by my misreading: "je parlais de pics sur l'attaque au sol, celle où on doit sauter pour esquiver"; the
   // slam is as it was): five thorns on each sphere of the tentacles, one up and four leaning out, out as the
   // tentacles swing out and back in as they come home. `length`, `width` and `root` in the sphere's own size.
-  thorns: { length: 1.9, width: 0.55, root: 0.38 }
+  thorns: { length: 1.9, width: 0.55, root: 0.38 },
+  // The growths on the base's walls and pillars (src/client/growths-view.ts): the same matter on all of them, and a
+  // crown of spikes on every one but the last of each group of `bare` (two in three since 30 Nov, it was one in
+  // three: "il n'y en a pas assez en pics"; the spheres of a spiked growth are 0.84 of their size in the base's
+  // model, tools/ship/round/shrink-spiked-growths.py, which reads the same rule: "celles avec pics doivent être
+  // légèrement plus petites car là avec les pics elles sont plus grosses"). A crown: `count` spikes at `height`,
+  // their feet `root` from its middle, `rest` long and rippling by `ripple`, up to `reach` longer toward a player
+  // within `far` metres (in full within `near`), `width` across; round a pillar of `pillar` metres they stand in a
+  // collar at its foot. A crown farther than `sleep` metres from the player is left still.
+  growths: { bare: 3, count: 14, height: 0.75, root: 0.16, rest: 0.26, reach: 0.5, width: 0.17, ripple: 0.07, near: 3, far: 9, sleep: 13, pillar: 0.6 }
 }
 
 // Leaderboard of team times: the crew's time from the start of the hunt to the mimic's death (one health bar since
 // 20 Nov). A new key: the earlier board timed the hunt mimic's kill alone, and the founder had it emptied (20 Nov).
 // v4 since 24 Nov (founder: "pour le leaderboard laisse-le pour l'instant mais réinitialise-le"): the test rounds' times
 // stay under v3, unread.
-export const LEADERBOARD_KEY = 'team-times-v4'
+// v5 since 30 Nov (founder, the jam's last day: "il faut réinitialiser le leaderboard"): the test rounds' times stay
+// under v4, unread.
+export const LEADERBOARD_KEY = 'team-times-v5'
 export const LEADERBOARD_SIZE = 10
 export const WINNERS_CAMERA_SECONDS = 4
 // The end screen's cinematics (src/client/end-cinematic.ts; founder, 24 Nov). Clips from
@@ -1593,7 +1626,13 @@ export const BREACH = {
   // their tips hung over its sloping skirt: seen from above in the Explorer).
   cracks: { texture: 'assets/images/breach-cracks.png', size: 7.2, from: 0.5, seconds: 2.4, start: 0.14, roarGrow: 1.1 },
   stain: { texture: 'assets/images/breach-stain.png', size: 4.8, before: 0.35, seconds: 0.9 },
-  clots: { count: 14, from: 1.3, every: 0.14, popSeconds: 0.28, radius: { min: 0.9, max: 2.4 }, size: { min: 0.24, max: 0.62 } },
+  // The clots are in the Parasite's matter, and one in `spiked` carries `spikes` spikes that bristle as the walls'
+  // growths do, itself `spikedSize` of its size (founder, 30 Nov: the growths' new look "inclut aussi le visuel des
+  // boules qui sont sur le centre du réacteur et qui doivent aussi faire des dégâts").
+  clots: { count: 14, from: 1.3, every: 0.14, popSeconds: 0.28, radius: { min: 0.9, max: 2.4 }, size: { min: 0.24, max: 0.62 }, spiked: 2, spikes: 7, spikedSize: 0.85 },
+  // And the breach hurts as a growth does (server/growths.ts, GROWTH_CONTACT): who stands within `hurtRadius` metres
+  // of its middle, the black of the hole and its clots, from the hunt on.
+  hurtRadius: 2.5,
   lift: 0.015
 }
 // The switch: the host's possession on the whole body, played once at the contact (founder, 21 Nov: impact, grip,
@@ -1629,6 +1668,11 @@ export const POSSESSION_FX = {
   motesFrom: 0.3,
   grip: { popSeconds: 0.16, overshoot: 1.35, tremble: 0.07, joinFrom: 2.3, joinGrow: 0.7, swellFrom: 1.2, swellTo: 3.2 },
   heart: { from: 1.6, to: 6 },
+  // After the reveal (seconds from it): the new boss roars at `roarAt` for `roarSeconds` (its spikes thrown out, a
+  // second wave over the deck, the light and the camera's shake again), and from `cardFrom` a card on every screen
+  // says who is the Parasite now and what to do (hud.tsx).
+  // `glow`: the share of the light's intensity that stays under the new boss until the shot ends.
+  reveal: { cardFrom: 0.25, roarAt: 0.35, roarSeconds: 1.0, glow: 0.85 },
   revealAt: 2.6,
   burstSeconds: 0.3,
   burstFlashSize: 5,
@@ -1642,7 +1686,7 @@ export const POSSESSION_FX = {
   // Particles: at most this many alive per emitter (particle-system skill: keep the scene under 1,000 in all).
   particles: { impact: 80, motes: 80, sparks: 140, shards: 60, smoke: 30 },
   // The visuals stay this long after the reveal, for the last particles and the pool draining.
-  lingerSeconds: 1.3
+  lingerSeconds: 2.4
 }
 // A downed hero sits on the floor until revived: a built-in emote that loops on its own, on the player and on the
 // computer allies. A hurt pose made on the official rig on 22 Nov (tools/emotes/build-downed.py: a fall, then lying

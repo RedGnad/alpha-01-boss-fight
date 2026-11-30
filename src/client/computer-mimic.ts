@@ -4,10 +4,10 @@ import { ClassId, CLASS_INFO } from '../shared/classes'
 import { AttackKind, CREATURE, ENTRANCE_SHOT, FEEDBACK, HuntMode, MIMIC, MIMIC_HOME, MimicMode, Phase, WEAPONS } from '../shared/config'
 import { room } from '../shared/messages'
 import { tryHeroAttack } from './hero-attack'
-import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, poseOf, setPose, setRushing, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged } from './mimic-visual'
+import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, poseOf, setPose, setRushing, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged, setRoar } from './mimic-visual'
 import { isEndCinematicRunning } from './end-cinematic'
 import { displayName, getMatchState, getMimic, getMyAddress, getMyPlayer } from './state'
-import { possessionBodyScale } from './possession-fx'
+import { possessionBodyScale, possessionRoar } from './possession-fx'
 import { showToast } from './toast'
 import { playMimicStep, playSfx, SFX } from './sounds'
 
@@ -183,6 +183,7 @@ export function computerMimicSystem(dt: number): void {
   setRushing(shown.body, mimic.state.rushing)
   // Out of breath: the body slows down, the cue that it can be outrun.
   const pace = mimic.state.rushing ? 2.6 : mimic.state.tired ? 0.5 : mimic.state.huntMode === HuntMode.Chase ? 1.6 : 1
+  setRoar(shown.body, possessionRoar())
   const place = Transform.get(shown.display).position
   if (animateMimicVisual(shown.body, dt, pace, motion, transform.rotation, place) > 0) playMimicStep(place)
 }

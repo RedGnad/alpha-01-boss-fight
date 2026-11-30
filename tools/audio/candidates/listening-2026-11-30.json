@@ -1,0 +1,20 @@
+{
+ "F0": "gun-shot.ogg",
+ "F1": "rifle_G",
+ "F2": "rifle_H",
+ "F3": "rifle_I",
+ "F4": "rifle_J",
+ "F5": "rifle_D",
+ "F6": "rifle_E",
+ "F7": "rifle_F",
+ "P0": "medic-shot.ogg",
+ "P1": "pistol_D",
+ "P2": "pistol_E",
+ "P3": "pistol_F",
+ "P4": "pistol_C",
+ "Q0": "medic-shot.ogg",
+ "R0": "gun-shot.ogg (rifle_D, his pick F5)",
+ "Q1": "pistol_G",
+ "Q2": "pistol_H",
+ "Q3": "pistol_I"
+}

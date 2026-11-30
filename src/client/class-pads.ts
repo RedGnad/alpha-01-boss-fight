@@ -1,8 +1,19 @@
-import { Animator, ColliderLayer, engine, Entity, GltfContainer, GltfNodeModifiers, ParticleSystem, Transform } from '@dcl/sdk/ecs'
+import {
+  Animator,
+  ColliderLayer,
+  engine,
+  Entity,
+  GltfContainer,
+  GltfNodeModifiers,
+  ParticleSystem,
+  TextShape,
+  Transform
+} from '@dcl/sdk/ecs'
 import { Color3, Color4, Vector3 } from '@dcl/sdk/math'
 import { CLASS_INFO, ClassId, controlsLine, PLAYABLE_CLASSES } from '../shared/classes'
-import { CLASS_CAPSULE, LOBBY_CROWN_NODES, Phase, SHIP_NAMES } from '../shared/config'
+import { CLASS_CAPSULE, CLASS_SIGN, GROWTHS_NODE, LOBBY_CROWN_NODES, Phase, SHIP_NAMES } from '../shared/config'
 import { room } from '../shared/messages'
+import { parasiteMatter } from './mimic-visual'
 import { showToast } from './toast'
 import { playSfx, SFX } from './sounds'
 import { getMatchState, getMyPlayer, getPlayers } from './state'
@@ -132,7 +143,16 @@ export function setupClassPads(): void {
   // castShadows; unity-explorer UpdateGltfNodeModifierSystem).
   const shell = engine.getEntityOrNullByName(SHIP_NAMES.shell) as Entity | null
   if (shell === null) console.error('[CLIENT] ship shell not found')
-  else GltfNodeModifiers.createOrReplace(shell, { modifiers: LOBBY_CROWN_NODES.map((path) => ({ path, castShadows: false })) })
+  else {
+    // And the Parasite's growths take its new matter (founder, 30 Nov; growths-view.ts): one override more on the
+    // same component, which holds all of the shell's.
+    GltfNodeModifiers.createOrReplace(shell, {
+      modifiers: [
+        ...LOBBY_CROWN_NODES.map((path) => ({ path, castShadows: false })),
+        { path: GROWTHS_NODE, material: { material: { $case: 'pbr' as const, pbr: parasiteMatter() } } }
+      ]
+    })
+  }
   for (const classId of PLAYABLE_CLASSES) {
     const info = CLASS_INFO[classId]
     const entity = engine.getEntityOrNullByName(SHIP_NAMES.classCapsule(info.name)) as Entity | null
@@ -140,6 +160,15 @@ export function setupClassPads(): void {
       console.error(`[CLIENT] class capsule not found: ${info.name}`)
       continue
     }
+    // The class's sign painted on the capsule's back wall (CLASS_SIGN): a patch of the wall's own curve, stood on
+    // the wall's axis in the capsule's own frame (its door is toward +Z).
+    const sign = engine.addEntity()
+    Transform.create(sign, { parent: entity, position: Vector3.create(CLASS_SIGN.axis.x, CLASS_SIGN.height, CLASS_SIGN.axis.z) })
+    GltfContainer.create(sign, { src: CLASS_SIGN.model(info.name), visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    // The floating text over the capsule gives way to it.
+    const label = engine.getEntityOrNullByName(`Ship/Class capsules/${info.name} label`) as Entity | null
+    const text = label !== null ? TextShape.getMutableOrNull(label) : null
+    if (text) text.text = ''
     // The doors stand open at rest: the open clip plays once and holds its last frame (animations-tweens skill).
     Animator.createOrReplace(entity, {
       states: [

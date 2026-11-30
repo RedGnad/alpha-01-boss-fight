@@ -1,7 +1,9 @@
 import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
-import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { BREACH, ENTRANCE_SHOT, Phase } from '../shared/config'
 import { REACTOR, REACTOR_PLATFORM } from '../shared/ship-layout'
+import { addCrown, Crown, hedgehog, removeCrown, showCrown } from './growths-view'
+import { parasiteMatter } from './mimic-visual'
 import { getMatchState } from './state'
 
 // The breach (BREACH in config.ts): what the mimic does to the reactor's top as it comes out, so it breaks through
@@ -10,13 +12,14 @@ import { getMatchState } from './state'
 // the cracks jump further when it strikes. The marks stay for the match and go with the return to the lobby; a
 // client that arrives mid-match gets them whole.
 // The cracks and the breach are flat images laid on the plate (tools/vfx/make-breach-textures.py), grown from
-// their middle; the clots are the mimic's own black spheres, set in the plate, with no collider.
+// their middle; the clots are spheres of the Parasite's own matter (mimic-visual.ts), set in the plate, with no
+// collider, and one in BREACH.clots.spiked carries spikes that bristle as the walls' growths do (growths-view.ts).
+// The breach hurts who stands in it (server/growths.ts).
 
-type Clot = { entity: Entity; size: number; at: number }
+type Clot = { entity: Entity; size: number; at: number; crown: Crown | null }
 type Breach = { cracks: Entity; stain: Entity; clots: Clot[] }
 
 const TOP = REACTOR_PLATFORM.top
-const MATTER = { albedoColor: Color4.create(0.02, 0.02, 0.025, 1), metallic: 0.3, roughness: 0.35 }
 let breach: Breach | null = null
 // When the entrance began, ms (0: the marks are shown whole).
 let startedAt = 0
@@ -49,12 +52,17 @@ function build(): Breach {
     const around = (i * 137.5 * Math.PI) / 180
     const share = (i * 0.618) % 1
     const out = clots.radius.min + (clots.radius.max - clots.radius.min) * share
-    const size = clots.size.max - (clots.size.max - clots.size.min) * share
+    const spiked = i % clots.spiked === 0
+    const size = (clots.size.max - (clots.size.max - clots.size.min) * share) * (spiked ? clots.spikedSize : 1)
+    const place = Vector3.create(REACTOR.x + Math.cos(around) * out, TOP + size * 0.08, REACTOR.z + Math.sin(around) * out)
     const entity = engine.addEntity()
-    Transform.create(entity, { position: Vector3.create(REACTOR.x + Math.cos(around) * out, TOP + size * 0.08, REACTOR.z + Math.sin(around) * out), scale: Vector3.Zero() })
+    Transform.create(entity, { position: place, scale: Vector3.Zero() })
     MeshRenderer.setSphere(entity)
-    Material.setPbrMaterial(entity, MATTER)
-    made.push({ entity, size, at: clots.from + i * clots.every })
+    Material.setPbrMaterial(entity, parasiteMatter())
+    // Its spikes: out of its upper half, sized to it.
+    const crown = spiked ? addCrown(place, hedgehog(Vector3.Up(), clots.spikes, i, size * 0.28), size / clots.size.max, i) : null
+    if (crown) showCrown(crown, 0)
+    made.push({ entity, size, at: clots.from + i * clots.every, crown })
   }
   return { cracks: mark(cracks.texture, lift, 0), stain: mark(stain.texture, lift * 2, 40), clots: made }
 }
@@ -62,6 +70,7 @@ function build(): Breach {
 function clear(): void {
   if (!breach) return
   for (const entity of [breach.cracks, breach.stain, ...breach.clots.map((clot) => clot.entity)]) engine.removeEntity(entity)
+  for (const clot of breach.clots) if (clot.crown) removeCrown(clot.crown)
   breach = null
 }
 
@@ -102,6 +111,7 @@ export function breachSystem(): void {
     const u = Math.max(0, Math.min(1, (t - clot.at) / clots.popSeconds))
     const size = clot.size * (u < 1 ? u * (1 + 0.35 * Math.sin(u * Math.PI)) : 1)
     Transform.getMutable(clot.entity).scale = Vector3.create(size, size * 0.8, size)
+    if (clot.crown) showCrown(clot.crown, u)
   }
   settled = t > ENTRANCE_SHOT.roarAt + 1
 }

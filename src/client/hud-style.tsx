@@ -1,8 +1,8 @@
 import ReactEcs, { Label, TextAlignType, UiEntity, UiTransformProps } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { HUD_STYLE, INFECTION_MAX } from '../shared/config'
+import { HUD_STYLE, INFECTION_MAX, Phase } from '../shared/config'
 import { isMeBoss } from './boss-controls'
-import { getMyPlayer } from './state'
+import { getMatchState, getMyPlayer } from './state'
 
 // The HUD's look, shared by every panel (HUD_STYLE; founder, 20 Nov, validated mockup): the ship's terminal, which
 // the mimic infects. One font, a custom .ttf with the built-in sans-serif as its fallback (docs: fonts, `fontSrc` and
@@ -40,7 +40,12 @@ export function hudTheme(): HudTheme {
   const dim = rgba(HUD_STYLE.colors.dim)
   if (isMeBoss()) return { frame: MIMIC_COLOR, accent: MIMIC_COLOR, text, dim, corruption: 0, boss: true }
   const me = getMyPlayer()
-  const ratio = me && !me.isBot ? me.infection / INFECTION_MAX : 0
+  // In the final the Parasite has made its choice and takes nobody else: a hero's screen is clean again (founder,
+  // 30 Nov: "enlever l'effet de glitch sur l'écran quand on est dans la finale et qu'on n'a pas été choisi par le
+  // parasite, ça n'a plus de sens... on va pas se faire contrôler de toute façon").
+  const phase = getMatchState()?.phase
+  const chosen = phase === Phase.Final || phase === Phase.End
+  const ratio = me && !me.isBot && !chosen ? me.infection / INFECTION_MAX : 0
   const corruption = Math.max(0, Math.min(1, (ratio - HUD_STYLE.corruptFrom) / (1 - HUD_STYLE.corruptFrom)))
   return { frame: mix(SHIP, MIMIC_COLOR, corruption), accent: SHIP, text, dim, corruption, boss: false }
 }

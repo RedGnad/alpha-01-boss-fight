@@ -1,5 +1,6 @@
-import { GROWTH_CONTACT, Phase } from '../shared/config'
+import { BREACH, GROWTH_CONTACT, Phase } from '../shared/config'
 import { GROWTHS } from '../shared/growths'
+import { REACTOR } from '../shared/ship-layout'
 import { damagePlayer, getServerPlayerPosition, isActiveHero } from './combat'
 import { getPhase } from './match'
 import { getShipHumans } from './roster'
@@ -18,6 +19,9 @@ export function growthSystem(): void {
   // des dégâts même avant que le mimic arrive non ?"; it was the hunt and the final only).
   const phase = getPhase()
   if (phase === Phase.Lobby || phase === Phase.End) return
+  // The breach on the reactor's top hurts the same way once the Parasite has come out of it (founder, 30 Nov: "les
+  // boules qui sont sur le centre du réacteur... doivent aussi faire des dégâts"): the disc of BREACH.hurtRadius.
+  const breachOpen = phase === Phase.Hunt || phase === Phase.Switch || phase === Phase.Final
   const now = Date.now()
   // Looked at every tick, so the first touch hurts at once (founder, 26 Nov: "ça fait bien des dégâts mais seulement
   // si on reste collé, ça doit commencer à blesser dès le contact": the growths were looked at twice a second, and a
@@ -26,6 +30,7 @@ export function growthSystem(): void {
     if (!isActiveHero(address) || now - (S.hurtAt.get(address) ?? 0) < GROWTH_CONTACT.everyMs) continue
     const at = getServerPlayerPosition(address)
     if (!at) continue
+    let touched = false
     for (const growth of GROWTHS) {
       const dx = at.x - growth.x
       const dz = at.z - growth.z
@@ -35,9 +40,16 @@ export function growthSystem(): void {
       const out = round ? 0 : dx * growth.nx + dz * growth.nz
       const far = round ? (dx * dx + dz * dz) / (growth.along * growth.along) : (along * along) / (growth.along * growth.along) + (out * out) / (growth.out * growth.out)
       if (far > 1) continue
-      S.hurtAt.set(address, now)
-      damagePlayer(address, GROWTH_CONTACT.damage, 'growth')
+      touched = true
       break
     }
+    if (!touched && breachOpen) {
+      const dx = at.x - REACTOR.x
+      const dz = at.z - REACTOR.z
+      touched = dx * dx + dz * dz <= BREACH.hurtRadius * BREACH.hurtRadius
+    }
+    if (!touched) continue
+    S.hurtAt.set(address, now)
+    damagePlayer(address, GROWTH_CONTACT.damage, 'growth')
   }
 }

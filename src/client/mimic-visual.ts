@@ -68,6 +68,8 @@ export type MimicVisual = {
   spikes: Spike[]
   surge: number
   limp: number
+  // The roar of the reveal (setRoar): the spikes thrown out whatever the pose.
+  roar: boolean
   rich: boolean
   heart: number
   segments: Segment[]
@@ -105,7 +107,8 @@ export type MimicVisual = {
 // How the body moves this frame: speed in metres a second, direction in the body's own frame (x right, z forward).
 export type Motion = { speed: number; dirX: number; dirZ: number }
 
-// The rich body's matter (PARASITE_MATTER.flow): black, with a faint sheen and its relief that slide over it.
+// The Parasite's matter, on the big body and on the small ones (PARASITE_MATTER.flow): black, with a faint sheen and
+// its relief that slide over it.
 const FLOWING = {
   texture: Material.Texture.Common({ src: PARASITE_MATTER.flow.texture, wrapMode: TextureWrapMode.TWM_REPEAT }),
   bumpTexture: Material.Texture.Common({ src: PARASITE_MATTER.flow.relief, wrapMode: TextureWrapMode.TWM_REPEAT }),
@@ -113,12 +116,19 @@ const FLOWING = {
   metallic: PARASITE_MATTER.flow.metallic,
   roughness: PARASITE_MATTER.flow.roughness
 }
-function matterOf(visual: { rich: boolean }) {
-  return visual.rich ? FLOWING : BLACK
+function matterOf(_visual: { rich: boolean }) {
+  return FLOWING
 }
-// A part of the rich body in its matter, its surface sliding its own way (docs: animations-tweens, texture move).
-function dress(entity: Entity, n: number): void {
+// The same matter for what else is the Parasite's in the base: its growths on the walls (growths-view.ts).
+export function parasiteMatter() {
+  return FLOWING
+}
+// A part of the body in its matter; with `slide`, its surface sliding its own way (docs: animations-tweens, texture
+// move). The slide is for the big body's spheres only: each sliding part is drawn with a material of its own, and
+// with the spikes and four small ones sliding too the final ran at 35 to 41 frames a second (measured 30 Nov).
+function dress(entity: Entity, n: number, slide = true): void {
   Material.setPbrMaterial(entity, FLOWING)
+  if (!slide) return
   const angle = n * 2.4
   Tween.setTextureMoveContinuous(entity, Vector2.create(Math.cos(angle), Math.sin(angle)), PARASITE_MATTER.flow.speed, TextureMovementType.TMT_OFFSET)
 }
@@ -134,7 +144,7 @@ function addSpikes(clump: Entity, from: number): Spike[] {
     const entity = engine.addEntity()
     Transform.create(entity, { parent: clump, rotation: Quaternion.fromToRotation(Vector3.Up(), dir), scale: Vector3.Zero() })
     MeshRenderer.setCylinder(entity, 0.5, 0)
-    dress(entity, from + i)
+    dress(entity, from + i, false)
     spikes.push({ entity, dir, phase: (i * 0.618) % 1 })
   }
   return spikes
@@ -304,13 +314,17 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
       if (index === 0) bud(entity, size)
     }
   }
-  // The rich body's matter: the sliding surface on every sphere, and the spikes round the clump.
+  // The matter: the sliding surface on every sphere, of the small ones too (founder, 30 Nov: "j'aime bien que les
+  // bébés mimics aient pas la même forme ferrofluid que le mimic principal, par contre au niveau des textures il
+  // faudrait qu'ils soient alignés avec notre nouvelle DA"); the spikes and the thorns on the rich body only.
   let spikes: Spike[] = []
+  let n = 0
+  for (const part of [...segments, ...shell, ...buds]) dress(part.entity, n++, rich)
   if (rich) {
-    let n = 0
-    for (const part of [...segments, ...shell, ...buds]) dress(part.entity, n++)
     spikes = addSpikes(clump, n)
     for (const segment of segments) if (segment.group === 'tentacle') segment.thorns = addThorns(segment.entity)
+  } else {
+    dress(core, n, false)
   }
   return {
     root,
@@ -321,6 +335,7 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
     spikes,
     surge: 0,
     limp: 1,
+    roar: false,
     rich,
     heart,
     segments,
@@ -495,6 +510,11 @@ function glow(t: number, intensity: number) {
   return { albedoColor: Color4.create(c.r * 0.6, c.g * 0.6, c.b * 0.6, 1), emissiveColor: Color3.create(c.r, c.g, c.b), emissiveIntensity: intensity, metallic: 0.2, roughness: 0.3 }
 }
 
+// The new boss roars as it stands in its host's place (possession-fx.ts, possessionRoar): its spikes out.
+export function setRoar(visual: MimicVisual, on: boolean): void {
+  visual.roar = on
+}
+
 export function setRushing(visual: MimicVisual, on: boolean): void {
   if (visual.rushing === on) return
   visual.rushing = on
@@ -505,7 +525,7 @@ export function setRushing(visual: MimicVisual, on: boolean): void {
   for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, on ? glow(0.1, 3) : matterOf(visual))
   for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? glow(0.2, 2.5) : matterOf(visual))
   for (const spike of visual.spikes) Material.setPbrMaterial(spike.entity, on ? glow(0.15, 3) : matterOf(visual))
-  Material.setPbrMaterial(visual.core, on ? glow(0, 5) : visual.rich ? heartGlow() : BLACK)
+  Material.setPbrMaterial(visual.core, on ? glow(0, 5) : visual.rich ? heartGlow() : FLOWING)
 }
 
 // The berserk (founder, 28 Nov: it must show on the boss, not only in the HUD's text): black at the body, each limb
@@ -599,7 +619,7 @@ function applyPoseMaterial(visual: MimicVisual): void {
   } else if (visual.enraged) {
     Material.setPbrMaterial(visual.core, RAGE_HEART)
   } else {
-    Material.setPbrMaterial(visual.core, visual.rich ? heartGlow() : BLACK)
+    Material.setPbrMaterial(visual.core, visual.rich ? heartGlow() : FLOWING)
   }
 }
 
@@ -839,7 +859,7 @@ export function animateMimicVisual(
         magnet = Vector3.rotate(way, Quaternion.create(-core.rotation.x, -core.rotation.y, -core.rotation.z, core.rotation.w))
       }
     }
-    visual.surge = approach(visual.surge, pose === 'windup' ? 1 : pose === 'strike' ? 1.25 : 0, dt * (pose === 'strike' ? 20 : 7))
+    visual.surge = approach(visual.surge, visual.roar ? 1.25 : pose === 'windup' ? 1 : pose === 'strike' ? 1.25 : 0, dt * (visual.roar || pose === 'strike' ? 20 : 7))
     visual.limp = approach(visual.limp, pose === 'stunned' ? at.limp : 1, dt * 5)
     const rage = visual.enraged ? at.rage : 1
     const part = own ? at.own : 1

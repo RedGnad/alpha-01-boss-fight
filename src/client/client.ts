@@ -12,6 +12,7 @@ import { purgeFxSystem, setupPurgeFx } from './purge-fx'
 import { setupSpectator, spectatorSystem } from './spectator'
 import { classGearSystem } from './class-gear'
 import { classCapsuleSystem, setupClassPads } from './class-pads'
+import { growthsViewSystem, setupGrowthsView } from './growths-view'
 import { computerMimicSystem, setupSwitchWarnings } from './computer-mimic'
 import { endCinematicSystem } from './end-cinematic'
 import { setupHeroAttack } from './hero-attack'
@@ -74,6 +75,7 @@ export function initClient(): void {
   setupShipSpace()
   engine.addSystem(shipSpaceSystem)
   setupClassPads()
+  setupGrowthsView()
   setupAirlock()
   listenToAnnouncements()
   setupTelegraphs()
@@ -143,6 +145,7 @@ export function initClient(): void {
   engine.addSystem(cinematicSystem)
   engine.addSystem(finalViewSystem)
   engine.addSystem(winnersCameraSystem)
+  engine.addSystem(growthsViewSystem)
   engine.addSystem(soundSystem)
   setupHud()
   setupSky()

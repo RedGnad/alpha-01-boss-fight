@@ -17,7 +17,7 @@ import {
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isStateSyncronized } from '@dcl/sdk/network'
 import { BotBody } from '../shared/components'
-import { HUD_STYLE, Phase, POSSESSION_FX } from '../shared/config'
+import { HUD_STYLE, Phase, POSSESSION_FX, SWITCH_SECONDS } from '../shared/config'
 import { playSfx, SFX } from './sounds'
 import { findPlayerEntity, getDrawResult, getMatchState } from './state'
 import { shipEntities } from './ship-space'
@@ -542,7 +542,7 @@ function start(host: string): void {
   light.active = true
   light.intensity = FX.light.burst * 0.5
   // The possession's own sound, on this scene's clock (it played at the rush's start until 30 Nov, seconds before).
-  playSfx(SFX.switch, 0.9, 3400)
+  playSfx(SFX.switch, 0.9, 4800)
   console.log(`[CLIENT] possession of ${host} starts`)
 }
 
@@ -579,6 +579,23 @@ export function possessionBodyScale(): number {
   const k = clamp01((t - FX.revealAt) / FX.popSeconds)
   if (k < 0.55) return FX.popFrom + (FX.popOvershoot - FX.popFrom) * easeOut(k / 0.55)
   return FX.popOvershoot + (1 - FX.popOvershoot) * smooth((k - 0.55) / 0.45)
+}
+
+// The reveal's beat (POSSESSION_FX.reveal): while the new boss roars, its body throws its spikes out (mimic.ts,
+// computer-mimic.ts), and from the card's moment a card on the screen names it (hud.tsx).
+export function possessionRoar(): boolean {
+  detect()
+  if (!play) return false
+  const t = elapsed(play) - FX.revealAt - FX.reveal.roarAt
+  return t >= 0 && t < FX.reveal.roarSeconds
+}
+
+export function possessionCard(): { host: string; seconds: number } | null {
+  detect()
+  if (!play) return null
+  const t = elapsed(play) - FX.revealAt - FX.reveal.cardFrom
+  // It stays a moment into the final.
+  return t >= 0 && elapsed(play) < SWITCH_SECONDS + 1.4 ? { host: play.host, seconds: t } : null
 }
 
 // From the reveal on, the host's avatar is hidden: the mimic stands in its place.
@@ -630,6 +647,16 @@ function lightAt(t: number): number {
     intensity = Math.max(intensity, FX.light.intensity * (0.15 + 0.85 * smooth(u)) * (0.3 + 0.7 * beat))
   }
   if (t >= FX.revealAt) intensity = FX.light.burst * Math.max(0, 1 - (t - FX.revealAt) / 0.6)
+  // The roar: a second, shorter burst.
+  const roar = t - FX.revealAt - FX.reveal.roarAt
+  if (roar >= 0) intensity = Math.max(intensity, FX.light.burst * 0.7 * Math.max(0, 1 - roar / 0.5))
+  // The hold on the new boss: a glow stays under it, beating slowly, so its black body reads against the base until
+  // the shot ends (filmed without it, 30 Nov: a black shape in a dark corridor once the bursts had died).
+  if (t >= FX.revealAt) {
+    const left = Math.max(0, Math.min(1, (SWITCH_SECONDS + 0.3 - t) / 0.5))
+    const beat = 0.75 + 0.25 * Math.sin((t - FX.revealAt) * Math.PI * 2 * 1.4)
+    intensity = Math.max(intensity, FX.light.intensity * FX.reveal.glow * beat * left)
+  }
   return intensity
 }
 
@@ -651,7 +678,10 @@ export function possessionFxSystem(): void {
   }
 
   flashAt(parts.flash, t / FX.flashSeconds, FX.flashSize)
-  waveAt(parts.wave, t / FX.waveSeconds, FX.waveRadius)
+  // The impact's wave; the same sprite runs out again, wider, when the new boss roars.
+  const roar = t - FX.revealAt - FX.reveal.roarAt
+  if (roar >= 0) waveAt(parts.wave, roar / (FX.waveSeconds * 1.3), FX.burstWaveRadius * 1.25)
+  else waveAt(parts.wave, t / FX.waveSeconds, FX.waveRadius)
   if (current.emitters.impact !== null && t > 0.8) {
     engine.removeEntity(current.emitters.impact)
     current.emitters.impact = null

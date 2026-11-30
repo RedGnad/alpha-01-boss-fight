@@ -59,7 +59,10 @@ function poseAt(current: Shot, t: number): { position: Vector3; rotation: Quater
   const height = CAM.nearHeight + (CAM.farHeight - CAM.nearHeight) * amount
   const sinceReveal = t - POSSESSION_FX.revealAt
   const shake =
-    CAM.shake * Math.max(0, 1 - t / CAM.shakeSeconds) + (sinceReveal >= 0 ? CAM.shake * 1.6 * Math.max(0, 1 - sinceReveal / CAM.shakeSeconds) : 0)
+    CAM.shake * Math.max(0, 1 - t / CAM.shakeSeconds) +
+    (sinceReveal >= 0 ? CAM.shake * 1.6 * Math.max(0, 1 - sinceReveal / CAM.shakeSeconds) : 0) +
+    // The new boss's roar (POSSESSION_FX.reveal).
+    (sinceReveal >= POSSESSION_FX.reveal.roarAt ? CAM.shake * 2.2 * Math.max(0, 1 - (sinceReveal - POSSESSION_FX.reveal.roarAt) / 0.45) : 0)
   const position = clampInsideScene(
     Vector3.create(
       origin.x + current.way.x * distance + Math.sin(t * 91) * shake,

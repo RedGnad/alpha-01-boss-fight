@@ -540,6 +540,74 @@ DESIGNS.update({
     ]),
 })
 
+# The possession with the reveal's beat (founder, 30 Nov: the end must be more dramatic, the scene lasts 4.6 s now):
+# the ninth round's sound, then the new boss's roar 0.35 s after the reveal, a low bowed swell under a blow.
+DESIGNS['possession_D'] = (4.4, DESIGNS['possession_C'][1] + [
+    layer('215571', start=2.0, dur=LASTS(1.4, 0.6), pitch=0.6, fx='afreqshift=shift=-25,afade=t=in:d=0.15,afade=t=out:st=0.6:d=0.8', gain=1.0, delay=2.9),
+    layer('209772', pitch=0.5, gain=1.0, delay=2.95),
+    synth(SUB(0.7, 70, 30, 4), 0.7, gain=0.8, delay=2.95),
+])
+
+# Tenth round (founder, 30 Nov, of his own picks of 28 Nov for the rifle and the pistol, Kenney's small lasers: "j'aime
+# pas du tout le feeling, ça fait trop jouet"). Weight this time: every version is built on the recorded gunshot
+# (166191), its crack kept, nothing synthetic above the sub. The rifle: dry (G), heavy with a low thump and a metal
+# knock (H), an energy rifle that keeps the gunshot's body under a short discharge (I), muffled like a suppressed
+# weapon (J). The pistol, smaller and shorter: dry (D), with a discharge (E), muffled (F).
+DESIGNS.update({
+    'rifle_G': (0.4, [
+        layer('166191', dur=LASTS(0.36, 1.0), gain=1.0, fx='highpass=f=90,afade=t=out:st=0.08:d=0.28'),
+    ]),
+    'rifle_H': (0.45, [
+        layer('166191', dur=LASTS(0.42, 0.85), pitch=0.85, gain=1.0, fx='highpass=f=70,afade=t=out:st=0.1:d=0.32'),
+        layer('209771', dur=LASTS(0.12, 0.8), pitch=0.8, gain=0.35, fx='highpass=f=300,afade=t=out:st=0.03:d=0.09'),
+        synth(SUB(0.2, 105, 42, 12), 0.2, gain=0.75),
+    ]),
+    'rifle_I': (0.42, [
+        layer('166191', dur=LASTS(0.36, 1.1), pitch=1.1, gain=1.0, fx='highpass=f=90,afade=t=out:st=0.08:d=0.28'),
+        layer('136542', dur=LASTS(0.14, 1.2), pitch=1.2, gain=0.4, fx='highpass=f=1200'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.2, 1.4), pitch=1.4, gain=0.3, fx='highpass=f=700,afade=t=out:st=0.06:d=0.14'),
+        synth(SUB(0.16, 115, 50, 14), 0.16, gain=0.5),
+    ]),
+    'rifle_J': (0.4, [
+        layer('166191', dur=LASTS(0.36, 1.15), pitch=1.15, gain=1.0, fx='highpass=f=120,lowpass=f=2600,afade=t=out:st=0.06:d=0.3'),
+        synth(SUB(0.14, 120, 55, 16), 0.14, gain=0.4),
+    ]),
+    'pistol_D': (0.3, [
+        layer('166191', dur=LASTS(0.26, 1.45), pitch=1.45, gain=1.0, fx='highpass=f=160,afade=t=out:st=0.05:d=0.2'),
+    ]),
+    'pistol_E': (0.3, [
+        layer('166191', dur=LASTS(0.24, 1.55), pitch=1.55, gain=1.0, fx='highpass=f=180,afade=t=out:st=0.05:d=0.18'),
+        layer('136542', dur=LASTS(0.1, 1.6), pitch=1.6, gain=0.4, fx='highpass=f=1800'),
+    ]),
+    'pistol_F': (0.3, [
+        layer('166191', dur=LASTS(0.26, 1.35), pitch=1.35, gain=1.0, fx='highpass=f=180,lowpass=f=3200,afade=t=out:st=0.05:d=0.2'),
+        synth(SUB(0.1, 140, 70, 20), 0.1, gain=0.3),
+    ]),
+})
+
+# Eleventh round (founder, 30 Nov: the rifle is F5, rifle_D; of the pistols, "aucun ne fait fusil futuriste même si
+# j'aime bien le côté choc"). The pistol in the rifle's own family, smaller: the gunshot's crack for the shock, the
+# struck spring's sweep for the energy weapon, a discharge. G as the rifle, pitched up and shorter; H the spring
+# first (a small blaster); I the shock first.
+DESIGNS.update({
+    'pistol_G': (0.32, [
+        layer('166191', dur=LASTS(0.24, 1.6), pitch=1.6, gain=0.9, fx='highpass=f=150,afade=t=out:st=0.05:d=0.19'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.26, 1.9), pitch=1.9, gain=0.8, fx='highpass=f=600,afade=t=out:st=0.09:d=0.17'),
+        layer('136542', dur=LASTS(0.08, 1.7), pitch=1.7, gain=0.3, fx='highpass=f=1800'),
+        synth(SUB(0.1, 150, 75, 20), 0.1, gain=0.35),
+    ]),
+    'pistol_H': (0.32, [
+        layer('166191', dur=LASTS(0.16, 1.8), pitch=1.8, gain=0.55, fx='highpass=f=200,afade=t=out:st=0.03:d=0.13'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.28, 1.7), pitch=1.7, gain=1.0, fx='highpass=f=500,afade=t=out:st=0.1:d=0.18'),
+        layer('136542', dur=LASTS(0.1, 1.9), pitch=1.9, gain=0.35, fx='highpass=f=1800'),
+    ]),
+    'pistol_I': (0.32, [
+        layer('166191', dur=LASTS(0.28, 1.45), pitch=1.45, gain=1.0, fx='highpass=f=140,afade=t=out:st=0.05:d=0.23'),
+        layer('160902', start=SPRING_AT, dur=LASTS(0.18, 2.0), pitch=2.0, gain=0.5, fx='highpass=f=700,afade=t=out:st=0.05:d=0.13'),
+        synth(SUB(0.12, 140, 65, 18), 0.12, gain=0.45),
+    ]),
+})
+
 # Earth's transmissions (founder, 28 Nov: the briefing's lines played the interface's click, the consoles' sound): a
 # radio channel opening, from real recordings of walkie-talkies (fetch-radio-sources.py): the key's click, a short
 # burst of static, then the channel's static dying away, all three held in a voice channel's band. No tone: a first
@@ -558,20 +626,20 @@ DESIGNS.update({
 # What the game uses, installed under these names by --install (founder's picks by ear, 24 Nov: rounds 2 to 4, the
 # Medic's pistol A, the rifle B; the wind-up D and the hurt C replace the voice-like ones, see the fifth round).
 CHOSEN = {
-    'windup_D': 'mimic-windup', 'slam_A': 'mimic-slam', 'spin_A': 'mimic-spin', 'dash_B': 'mimic-dash',
-    'struck_A': 'mimic-contact', 'possession_C': 'possession', 'hurt_C': 'hurt', 'bite_B': 'minion-bite',
+    'rifle_D': 'gun-shot', 'windup_D': 'mimic-windup', 'slam_A': 'mimic-slam', 'spin_A': 'mimic-spin', 'dash_B': 'mimic-dash',
+    'struck_A': 'mimic-contact', 'possession_D': 'possession', 'hurt_C': 'hurt', 'bite_B': 'minion-bite',
     'baton_A': 'baton-swing', 'hit_melee_C': 'baton-hit', 'summon_A': 'mimic-summon', 'airlock_D': 'door', 'capsule_A': 'capsule-door', 'purge_A': 'purge-blast', 'landing_A': 'landing', 'death_A': 'mimic-death', 'berserk_A': 'mimic-berserk',
 }
 # A recording used as it is, trimmed, faded and normalised: the small mimic's death.
 # And the founder's picks by ear of 28 Nov on the listening page (build-listening-data.py; codes R8, F4 and P2 of
 # tools/audio/candidates/listening-2026-11-28.json), sounds from Kenney's CC0 packs (fetch-kenney-packs.py): the
 # radio as a line of the briefing comes, the Shooter's rifle and the Medic's pistol. They replace radio_in_B,
-# rifle_D and pistol_A above, each at the length heard on the page.
+# rifle_D and pistol_A above, each at the length heard on the page. The rifle went back to rifle_D on 30 Nov (his pick
+# F5 on the third listening page, tools/audio/candidates/listening-2026-11-30.json: the small laser was "trop jouet").
 KENNEY = 'tools/audio/src/kenney'
 AS_IS = {
     '55234': ('minion-death', 1.2),
     f'{KENNEY}/interface-sounds/scratch_003.ogg': ('radio-in', 0.12),
-    f'{KENNEY}/sci-fi-sounds/laserSmall_003.ogg': ('gun-shot', 0.3),
     f'{KENNEY}/sci-fi-sounds/laserSmall_001.ogg': ('medic-shot', 0.24),
 }
 

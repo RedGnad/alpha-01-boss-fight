@@ -30,6 +30,7 @@ import { isMeBoss } from './boss-controls'
 import { ConsoleGameScreen } from './console-game-ui'
 import { getBerserkFlash } from './berserk-fx'
 import { getCutscene } from './cutscene'
+import { possessionCard } from './possession-fx'
 import { getDeathFlash } from './death-fx'
 import { ArrivalFade, CutsceneOverlay, Transmission } from './cutscene-ui'
 import { ConsoleLook, consoleLook, isPurgeTime } from './consoles-view'
@@ -395,6 +396,27 @@ function ConsolePanel(props: { phase: number; theme: HudTheme }) {
   )
 }
 
+// Who is the Parasite now, said to everyone as the new boss stands in its host's place (founder, 30 Nov: "des fois on
+// comprend même pas que le joueur est devenu le boss... c'est justement notre moment le plus différenciateur"; the
+// entrance's own card, cutscene-ui.tsx, with the host's name over it and what to do under it).
+function PossessionCard() {
+  const card = possessionCard()
+  if (!card) return null
+  const mine = card.host === getMyAddress()
+  // It comes in with a stutter, then holds.
+  const alpha = card.seconds < 0.24 ? (Math.floor(card.seconds * 25) % 2 === 0 ? 0.35 : 1) : 1
+  const who = mine ? 'YOU ARE NOW THE' : `${displayName(card.host).toUpperCase()} IS NOW THE`
+  const order = mine ? 'KILL THE CREW  //  THEY WILL TRY TO PURGE YOU' : 'BRING IT DOWN  //  THE THREE SYSTEMS PURGE IT'
+  return (
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 110, bottom: 190 }, width: 1100, height: 250, flexDirection: 'column', alignItems: 'flex-end', pointerFilter: 'none' }}>
+      <Txt value={spaced(who)} size={30} color={Color4.create(1, 1, 1, 0.92 * alpha)} width={1100} height={46} align="middle-right" bold />
+      <UiEntity uiTransform={{ width: 520, height: 4, pointerFilter: 'none' }} uiBackground={{ color: rgba(MIMIC_COLOR, alpha) }} />
+      <Txt value={spaced(CREATURE.upper)} size={118} color={rgba(MIMIC_COLOR, alpha)} width={1100} height={150} align="middle-right" bold />
+      <Txt value={order} size={22} color={Color4.create(1, 1, 1, 0.85 * alpha)} width={1100} height={36} align="middle-right" />
+    </UiEntity>
+  )
+}
+
 function LastHeroBanner(props: { me: PlayerView | null; theme: HudTheme }) {
   const match = getMatchState()
   if (!match || match.phase !== Phase.Final || !match.lastHero) return null
@@ -533,6 +555,7 @@ function Hud() {
       <ObjectivePips />
       <ActionBar me={myPlayer} phase={phase} theme={theme} />
       <LastHeroBanner me={myPlayer} theme={theme} />
+      <PossessionCard />
       <EndScreen phase={phase} seconds={seconds} theme={theme} />
 
       {hurt ? (
