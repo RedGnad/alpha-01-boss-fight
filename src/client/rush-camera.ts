@@ -4,7 +4,7 @@ import { MimicMode, Phase, RUSH_CAMERA } from '../shared/config'
 import { openSpotNear } from '../shared/ship-layout'
 import { getComputerMimicPosition } from './computer-mimic'
 import { setInputLock } from './input-lock'
-import { releaseCamera } from './shoulder-camera'
+import { retireCamera } from './camera-release'
 import { findHeroPosition, getMatchState, getMimic } from './state'
 
 // The switch's rush, seen (founder, 23 Nov: "quand le mimic passe en 2ème phase c'est dur à comprendre... ce serait
@@ -14,13 +14,11 @@ import { findHeroPosition, getMatchState, getMimic } from './state'
 // open floor behind the mimic (a virtual camera ignores colliders: docs, 3d-content-essentials/camera).
 
 let shot: { camera: Entity } | null = null
-let cameraToRemove: Entity | null = null
 
 function end(): void {
   if (!shot) return
   setInputLock('rushShot', false)
-  releaseCamera(shot.camera)
-  cameraToRemove = shot.camera
+  retireCamera(shot.camera)
   shot = null
 }
 
@@ -34,10 +32,6 @@ function spotBehind(mimic: Vector3, host: Vector3 | null): Vector3 {
 }
 
 export function rushCameraSystem(dt: number): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
   const mimic = getMimic()
   const at = getComputerMimicPosition()
   const rushing = getMatchState()?.phase === Phase.Switch && mimic?.state.mode === MimicMode.Computer && mimic.state.rushing

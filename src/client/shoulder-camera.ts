@@ -11,6 +11,7 @@ import {
   VirtualCamera
 } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { retireCamera } from './camera-release'
 import { BOUNDS_MARGIN, HIT_FEEL } from '../shared/config'
 import { clampToShip } from '../shared/ship-layout'
 
@@ -38,13 +39,6 @@ const SENSITIVITY = 0.15
 // (docs: interactivity/raycasting).
 const WALL_MARGIN = 0.35
 
-// Release with undefined, before removing the camera entity (docs: camera), and only when this camera is still
-// the active one: another shot may have taken over since.
-export function releaseCamera(camera: Entity): void {
-  const mainCamera = MainCamera.getMutableOrNull(engine.CameraEntity)
-  if (mainCamera && mainCamera.virtualCameraEntity === camera) mainCamera.virtualCameraEntity = undefined
-}
-
 type Rig = { camera: Entity; probe: Entity; yaw: number; pitch: number; options: RigOptions; clearance: number }
 
 // Turns the steered camera, if there is one, to a heading in degrees (entrance-camera.ts, as its cutscene ends).
@@ -53,7 +47,6 @@ export function aimRig(yaw: number): void {
 }
 
 let rig: Rig | null = null
-let cameraToRemove: Entity | null = null
 // The camera's kick and shake (HIT_FEEL), in degrees: on the picture only, the aim does not move (getAimRay).
 let kick = 0
 let shake = 0
@@ -93,8 +86,7 @@ export function startRig(options: RigOptions): void {
 
 export function stopRig(): void {
   if (!rig) return
-  releaseCamera(rig.camera)
-  cameraToRemove = rig.camera
+  retireCamera(rig.camera)
   engine.removeEntity(rig.probe)
   rig = null
 }
@@ -155,10 +147,6 @@ function turnToward(from: number, to: number, ratio: number): number {
 }
 
 export function shoulderCameraSystem(dt: number): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
   if (!rig) {
     kick = 0
     shake = 0

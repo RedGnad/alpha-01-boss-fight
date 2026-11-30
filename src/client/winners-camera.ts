@@ -1,7 +1,7 @@
 import { engine, Entity, MainCamera, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { setInputLock } from './input-lock'
-import { releaseCamera } from './shoulder-camera'
+import { retireCamera } from './camera-release'
 import { BOUNDS_MARGIN, Phase, Result, WINNERS_CAMERA_SECONDS } from '../shared/config'
 import { clampToShip, openSpotNear } from '../shared/ship-layout'
 import { isEndCinematicRunning } from './end-cinematic'
@@ -12,7 +12,6 @@ import { findPlayerEntity, getMatchState, getPlayers } from './state'
 
 let lastPhase = -1
 let shot: { camera: Entity; endsAt: number } | null = null
-let cameraToRemove: Entity | null = null
 
 function winnerAddress(): string {
   const match = getMatchState()
@@ -44,16 +43,11 @@ function start(): void {
 function end(): void {
   if (!shot) return
   setInputLock('winnersShot', false)
-  releaseCamera(shot.camera)
-  cameraToRemove = shot.camera
+  retireCamera(shot.camera)
   shot = null
 }
 
 export function winnersCameraSystem(): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
   const phase = getMatchState()?.phase ?? Phase.Lobby
   if (phase !== lastPhase) {
     // The end screen's cinematic films the end when it could be staged (end-cinematic.ts).

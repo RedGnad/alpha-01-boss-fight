@@ -7,7 +7,7 @@ import { room } from '../shared/messages'
 import { clampToShip, openSpotNear } from '../shared/ship-layout'
 import { getComputerMimicPosition } from './computer-mimic'
 import { setInputLock } from './input-lock'
-import { releaseCamera } from './shoulder-camera'
+import { retireCamera } from './camera-release'
 import { displayName, findHeroPosition, findPlayerEntity, getMatchState, getMyAddress, getMyPlayer, getPlayers } from './state'
 import { showToast } from './toast'
 import { shipEntities, movePlayer } from './ship-space'
@@ -28,7 +28,6 @@ export type SpectatorTarget = { key: string; name: string; bot: boolean; standin
 const MIMIC_KEY = 'mimic'
 
 let camera: Entity | null = null
-let cameraToRemove: Entity | null = null
 // The ray's start, and how far the camera may go before the first collider (the answer arrives the next frame).
 let probe: Entity | null = null
 let clearance = Infinity
@@ -139,8 +138,7 @@ function start(): void {
 
 function stop(): void {
   if (camera === null) return
-  releaseCamera(camera)
-  cameraToRemove = camera
+  retireCamera(camera)
   camera = null
   setInputLock('spectate', false)
 }
@@ -161,10 +159,6 @@ export function setupSpectator(): void {
 }
 
 export function spectatorSystem(dt: number): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
   if (!isSpectating()) {
     stop()
     return

@@ -1,7 +1,7 @@
 import { engine, Entity, InputAction, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { setInputLock } from './input-lock'
-import { releaseCamera } from './shoulder-camera'
+import { releaseCamera } from './camera-release'
 
 // A cutscene: a list of shots, each a camera that travels from one place to another while it turns from one point
 // to another, cut one after the other (docs: 3d-content-essentials/camera, VirtualCamera + MainCamera; the scene

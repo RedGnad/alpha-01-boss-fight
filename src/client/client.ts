@@ -43,6 +43,7 @@ import { shooterSystem } from './shooter'
 import { shotFxSystem } from './shot-fx'
 import { minionsViewSystem, setupMinionsView } from './minions-view'
 import { setupSummonView, summonSystem } from './summon-view'
+import { retiredCamerasSystem } from './camera-release'
 import { shoulderCameraSystem } from './shoulder-camera'
 import { setupSounds, soundSystem } from './sounds'
 import { staminaSystem } from './stamina'
@@ -119,6 +120,7 @@ export function initClient(): void {
   engine.addSystem(summonSystem)
   engine.addSystem(bossControlSystem)
   engine.addSystem(shoulderCameraSystem)
+  engine.addSystem(retiredCamerasSystem)
   engine.addSystem(entranceCameraSystem)
   engine.addSystem(breachSystem)
   engine.addSystem(arrivalSystem)

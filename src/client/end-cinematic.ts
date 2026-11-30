@@ -25,7 +25,7 @@ import { floorHeight, freeDistance, SPAWN } from '../shared/ship-layout'
 import { setInputLock } from './input-lock'
 import { burstMimicDeath, getDeathShake, mimicDeathSystem, startMimicDeath, stopMimicDeath } from './death-fx'
 import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, joltMimicVisual, MimicVisual } from './mimic-visual'
-import { releaseCamera } from './shoulder-camera'
+import { retireCamera } from './camera-release'
 import { playSfx, SFX } from './sounds'
 import { findPlayerEntity, getDrawResult, getMatchState, getMimic, getPlayers } from './state'
 import { shipEntities, movePlayer } from './ship-space'
@@ -79,7 +79,6 @@ let lastPhase = -1
 // Where the mimic was last seen during the fight: the stage of the end.
 let lastMimicAt: Vector3 | null = null
 let lastMimicScale = BOSS_SCALE
-let cameraToRemove: Entity | null = null
 let castCount = 0
 // Each hero's look, kept through the fight: a computer ally taken by the mimic loses its body at the possession, and a
 // player may leave before the end.
@@ -531,11 +530,10 @@ function stop(): void {
   if (current.mimic) destroyMimicVisual(current.mimic)
   stopMimicDeath()
   for (const member of [...allMembers(current), ...current.retired]) engine.removeEntity(member.entity)
-  for (const entity of [...current.eyes, ...current.fx, current.lookAt]) engine.removeEntity(entity)
+  for (const entity of [...current.eyes, ...current.fx]) engine.removeEntity(entity)
   if (current.mimicRoot !== null) engine.removeEntity(current.mimicRoot)
-  engine.removeEntity(current.root)
-  releaseCamera(current.camera)
-  cameraToRemove = current.camera
+  // The point the camera looks at goes with it, later.
+  retireCamera(current.camera, current.lookAt, current.root)
   setInputLock('endCinematic', false)
 }
 
@@ -560,10 +558,6 @@ function watchHead(current: Stage, elapsed: number, dt: number): void {
 }
 
 export function endCinematicSystem(dt: number): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
   const phase = getMatchState()?.phase ?? Phase.Lobby
   if (phase === Phase.Hunt || phase === Phase.Switch || phase === Phase.Final) {
     trackMimic()

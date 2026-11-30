@@ -1,7 +1,7 @@
 import { engine, Entity, MainCamera, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { setInputLock } from './input-lock'
-import { releaseCamera } from './shoulder-camera'
+import { retireCamera } from './camera-release'
 import { BOUNDS_MARGIN, POSSESSION_FX, SWITCH_SECONDS } from '../shared/config'
 import { clampToShip, openSpotNear } from '../shared/ship-layout'
 import { playPossession, releasePose } from './emotes'
@@ -36,7 +36,6 @@ type Shot = {
 
 let lastPossessionId = 0
 let shot: Shot | null = null
-let cameraToRemove: Entity | null = null
 
 // Inside the hull (a square in the square ship, a circle in the round one).
 function clampInsideScene(position: Vector3): Vector3 {
@@ -106,16 +105,11 @@ function startShot(possession: Possession): void {
 function endShot(current: Shot): void {
   if (current.possessed) releasePose()
   setInputLock('switchShot', false)
-  releaseCamera(current.camera)
-  cameraToRemove = current.camera
+  retireCamera(current.camera)
   shot = null
 }
 
 export function cinematicSystem(): void {
-  if (cameraToRemove !== null) {
-    engine.removeEntity(cameraToRemove)
-    cameraToRemove = null
-  }
 
   if (shot) {
     const now = Date.now()
