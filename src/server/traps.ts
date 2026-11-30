@@ -13,6 +13,9 @@ import { perShip, syncShipEntity, toScene } from './ships'
 // 20 Nov: it used to slow it); the trap is spent. The damage is dealt by the listeners (server.ts), as a hit from the
 // Shooter who set it. A Shooter keeps at
 // most `maxAlive` traps; the oldest goes when a new one lands. Traps are server entities with a synced Transform.
+// A small mimic stepping on it springs it too since 30 Nov (founder: "un problème est que les bébés mimics ne sont pas
+// arrêtés par les traps"): every small one within its reach is held and takes its damage (minions.ts), and the trap is
+// spent all the same.
 
 type Placed = { entity: Entity; owner: string; x: number; z: number; expiresAt: number; placedAt: number }
 
@@ -89,6 +92,16 @@ export function firstTrapAlong(x: number, z: number, dirX: number, dirZ: number,
     if (first === null || reached < first) first = reached
   }
   return first
+}
+
+// The trap a small mimic at (x, z) stands on, sprung: who set it and where it lay, or null.
+export function springTrapAt(x: number, z: number): { owner: string; x: number; z: number } | null {
+  for (const [id, trap] of Array.from(S.traps)) {
+    if (distance2d(trap.x, trap.z, x, z) > ABILITIES.trap.triggerRadius) continue
+    removeTrap(id)
+    return { owner: trap.owner, x: trap.x, z: trap.z }
+  }
+  return null
 }
 
 export function trapSystem(): void {

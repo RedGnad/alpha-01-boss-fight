@@ -1,22 +1,24 @@
 import { engine, Entity, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { Minion } from '../shared/components'
-import { AidKind, MINIONS, Phase, SLOW_FIELD } from '../shared/config'
+import { ABILITIES, AidKind, MINIONS, Phase, SLOW_FIELD } from '../shared/config'
 import { distance2d } from '../shared/geometry'
 import { floorHeight, freeDistance, hasLineOfSight, inReactorHall, onReactorPlatform } from '../shared/ship-layout'
-import { damagePlayer, getActiveHeroes, getServerPlayerPosition, sendFx } from './combat'
+import { damagePlayer, getActiveHeroes, getServerPlayerPosition, heroStrength, sendFx } from './combat'
 import { isAidActive } from './consoles'
 import { log } from './log'
 import { getPhase, onPhaseChange } from './match'
 import { Navigator } from './nav'
 import { perShip, syncShipEntity, toScene } from './ships'
+import { springTrapAt } from './traps'
 
 // The small mimics of the final (founder, 20 Nov; MINIONS in config.ts): the boss, standing on the reactor's central
 // platform (founder, 21 Nov), summons a few of them; each one chases the nearest standing hero on its own and bites, and a few hits kill it.
 // Server entities with a synced Transform and Minion state, moved along the waypoints like the computer allies;
 // the clients draw them (client/minions-view.ts) and send the hits, which the server checks here and in combat.ts.
 
-type Live = { id: number; entity: Entity; nav: Navigator; health: number; nextBiteAt: number }
+// `heldUntil`: a Shooter's trap holds it in place until then; it still bites who stands against it.
+type Live = { id: number; entity: Entity; nav: Navigator; health: number; nextBiteAt: number; heldUntil: number }
 
 const S = perShip(() => ({
   minions: new Map<number, Live>(),
@@ -84,7 +86,7 @@ function spawn(x: number, z: number): void {
   Transform.create(entity, { position: toScene(Vector3.create(x, floorHeight(x, z), z)) })
   Minion.create(entity, { minionId: id, health: MINIONS.health, maxHealth: MINIONS.health })
   syncShipEntity(entity, [Transform.componentId, Minion.componentId])
-  S.minions.set(id, { id, entity, nav: new Navigator(x, z), health: MINIONS.health, nextBiteAt: Date.now() + 800 })
+  S.minions.set(id, { id, entity, nav: new Navigator(x, z), health: MINIONS.health, nextBiteAt: Date.now() + 800, heldUntil: 0 })
 }
 
 // A hit on a small mimic; false when it is gone already.
@@ -102,6 +104,14 @@ export function damageMinion(id: number, amount: number, source: string): boolea
   S.minions.delete(id)
   log(`small mimic ${id} destroyed by ${source}`)
   return true
+}
+
+// Shoves a small mimic, short of walls; not one that a trap holds.
+export function pushMinion(id: number, dirX: number, dirZ: number, metres: number): void {
+  const minion = S.minions.get(id)
+  if (!minion || Date.now() < minion.heldUntil) return
+  const reach = freeDistance(minion.nav.x, minion.nav.z, dirX, dirZ, metres, MINIONS.radius * 0.6)
+  if (reach > 0.05) minion.nav.place(minion.nav.x + dirX * reach, minion.nav.z + dirZ * reach)
 }
 
 // The small mimics standing where `inside` says (the purge, purge.ts).
@@ -148,6 +158,7 @@ function slotAround(id: number, x: number, z: number): { x: number; z: number } 
 // Two small mimics closer than their bodies push each other apart, each by half the overlap (the separation rule of
 // Reynolds' boids), stopped at walls.
 function separate(): void {
+  const now = Date.now()
   const list = Array.from(S.minions.values())
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
@@ -168,8 +179,27 @@ function separate(): void {
       const push = (MINIONS.spacing - Math.min(gap, MINIONS.spacing)) / 2
       const pushA = Math.min(push, freeDistance(a.x, a.z, -dx, -dz, push, 0.5))
       const pushB = Math.min(push, freeDistance(b.x, b.z, dx, dz, push, 0.5))
-      a.place(a.x - dx * pushA, a.z - dz * pushA)
-      b.place(b.x + dx * pushB, b.z + dz * pushB)
+      // One that a trap holds is not pushed out of it.
+      if (now >= list[i].heldUntil) a.place(a.x - dx * pushA, a.z - dz * pushA)
+      if (now >= list[j].heldUntil) b.place(b.x + dx * pushB, b.z + dz * pushB)
+    }
+  }
+}
+
+// A small mimic on a Shooter's trap springs it: all of them within the trap's reach are held for its time and take its
+// damage, as the mimic does (traps.ts; founder, 30 Nov). The clients draw a cage round each (traps-view.ts).
+function springTraps(now: number): void {
+  for (const minion of Array.from(S.minions.values())) {
+    if (now < minion.heldUntil) continue
+    const trap = springTrapAt(minion.nav.x, minion.nav.z)
+    if (!trap) continue
+    const caught = minionsWhere((x, z) => distance2d(x, z, trap.x, trap.z) <= ABILITIES.trap.triggerRadius)
+    log(`trap of ${trap.owner} holds ${caught.length} small mimics`)
+    for (const id of caught) {
+      const held = S.minions.get(id)
+      if (held) held.heldUntil = now + ABILITIES.trap.holdMs
+      sendFx('trappedSmall', trap.owner, id)
+      damageMinion(id, heroStrength(ABILITIES.trap.damage), trap.owner)
     }
   }
 }
@@ -183,6 +213,7 @@ export function minionSystem(dt: number): void {
   const now = Date.now()
   const heroes = getActiveHeroes()
   S.targets.clear()
+  springTraps(now)
   for (const minion of S.minions.values()) {
     let best: { address: string; at: Vector3 } | null = null
     let bestDist = Infinity
@@ -202,7 +233,7 @@ export function minionSystem(dt: number): void {
     // Each one heads for a place of its own around its hero (the action games' attack slots), not for the hero's
     // own position, so the swarm surrounds the hero instead of piling up in one spot (founder, 23 Nov).
     const slot = slotAround(minion.id, best.at.x, best.at.z)
-    if (distance2d(minion.nav.x, minion.nav.z, slot.x, slot.z) > 0.3) minion.nav.follow(slot.x, slot.z, speed, elapsed)
+    if (now >= minion.heldUntil && distance2d(minion.nav.x, minion.nav.z, slot.x, slot.z) > 0.3) minion.nav.follow(slot.x, slot.z, speed, elapsed)
     if (bestDist <= MINIONS.biteRange && now >= minion.nextBiteAt && hasLineOfSight(minion.nav.x, minion.nav.z, best.at.x, best.at.z)) {
       minion.nextBiteAt = now + MINIONS.biteEveryMs
       damagePlayer(best.address, MINIONS.damage, `minion ${minion.id}`)

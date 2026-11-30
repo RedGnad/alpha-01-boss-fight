@@ -2,7 +2,7 @@ import { AudioSource, engine, Entity, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { ClassId } from '../shared/classes'
 import { ConsoleState, Minion } from '../shared/components'
-import { AttackKind, ENTRANCE_SHOT, Phase } from '../shared/config'
+import { AttackKind, ENTRANCE_SHOT, Phase, MimicMode } from '../shared/config'
 import { room } from '../shared/messages'
 import { findHeroPosition, getMatchState, getMimic, getMyAddress, getPlayers } from './state'
 import { shipEntities } from './ship-space'
@@ -173,9 +173,13 @@ export function playSfxAt(clip: string, at: { x: number; z: number }, volume = 0
 // Where the mimic is: the computer mimic's body, or the boss's avatar.
 export function mimicPosition(): { x: number; z: number } | null {
   const mimic = getMimic()
+  // A player-boss first: the computer mimic's own entity stays where it stood at the switch, and what follows the
+  // boss (its light, the berserk's ring and embers, its blows' sounds) stayed there with it (founder, 30 Nov: "la
+  // lumière rouge n'est pas sur le boss quand il est en finale").
+  const boss = getMatchState()?.bossAddress
+  if (boss && mimic?.state.mode === MimicMode.Possessed) return findHeroPosition(boss)
   const body = mimic ? Transform.getOrNull(mimic.entity)?.position : undefined
   if (body && (body.x !== 0 || body.z !== 0)) return body
-  const boss = getMatchState()?.bossAddress
   return boss ? findHeroPosition(boss) : null
 }
 

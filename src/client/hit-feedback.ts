@@ -29,8 +29,13 @@ let hurtUntil = 0
 let hurtText = ''
 // What dealt it, when the ship did (a turret, the purge); empty for any other hit.
 let hurtSource = ''
+// How strong it shows, 0 to 1: the boss's ordinary hits are faint (FEEDBACK.bossHit; founder, 30 Nov: "il faudrait un
+// peu atténuer les effets rouges de l'écran quand on est le boss et qu'on se fait tirer dessus... ça peut devenir
+// lassant, et c'est normal de se prendre des tirs. On peut garder les effets forts pour quand on se prend une purge").
+let hurtWeight = 1
 
 const SHIP_CYAN = Color4.create(0.3, 0.9, 1, 1)
+const PURGE_SOURCE = 'REACTOR PURGE'
 // The baton is electric: its blow bursts blue-white where it lands.
 const BATON_SPARK = Color3.create(0.6, 0.85, 1)
 const BATON_REACH = 1.3
@@ -40,10 +45,10 @@ export function isHitMarkerShowing(): boolean {
 }
 
 // The last hit this player took, while it shows: the screen flash, the number and, from the ship, its source.
-export function getHurtFeedback(): { strength: number; text: string; source: string } | null {
+export function getHurtFeedback(): { strength: number; text: string; source: string; weight: number } | null {
   const left = hurtUntil - Date.now()
   if (left <= 0) return null
-  return { strength: left / FEEDBACK.hurtFlashMs, text: hurtText, source: hurtSource }
+  return { strength: left / FEEDBACK.hurtFlashMs, text: hurtText, source: hurtSource, weight: hurtWeight }
 }
 
 function floatNumber(at: Vector3, text: string, color: Color4, size: number): void {
@@ -100,11 +105,19 @@ function onHit(attacker: string, amount: number): void {
   if (mine) hitMarkerUntil = Date.now() + FEEDBACK.hitMarkerMs
   // The boss feels the hits it takes.
   if (isMeBoss()) {
-    hurtUntil = Date.now() + FEEDBACK.hurtFlashMs * 0.6
-    hurtText = `-${amount}`
-    hurtSource = ''
+    showBossHit(FEEDBACK.hurtFlashMs * 0.6, amount, '', FEEDBACK.bossHit)
     kickRig(0, HIT_FEEL.hurtShake * Math.min(1, amount / 30))
   }
+}
+
+// A hit on the boss, on its own player's screen; a faint one does not cover a strong one that still shows.
+function showBossHit(ms: number, amount: number, source: string, weight: number): void {
+  const now = Date.now()
+  if (now < hurtUntil && weight < hurtWeight) return
+  hurtUntil = now + ms
+  hurtText = `-${amount}`
+  hurtSource = source
+  hurtWeight = weight
 }
 
 // A hit from the consoles' aids in the final (server: final.ts turrets, purge.ts): the number rises over the boss in
@@ -116,10 +129,10 @@ function onAidHit(source: string, amount: number): void {
   if (getMimic()?.state.mode === MimicMode.Possessed) flashPossessedMimic()
   else flashComputerMimic()
   if (isMeBoss()) {
-    hurtUntil = Date.now() + FEEDBACK.hurtFlashMs * (amount >= 30 ? 1.5 : 0.8)
-    hurtText = `-${amount}`
-    hurtSource = source
-    kickRig(0, HIT_FEEL.hurtShake)
+    // In full for the purge; a turret's round is one more shot, named.
+    const purge = source === PURGE_SOURCE
+    showBossHit(FEEDBACK.hurtFlashMs * (purge ? 1.5 : 0.8), amount, source, purge ? 1 : FEEDBACK.bossHit)
+    kickRig(0, HIT_FEEL.hurtShake * (purge ? 1 : 0.4))
   }
 }
 
@@ -129,6 +142,7 @@ function onHurt(victim: string, amount: number): void {
     hurtUntil = Date.now() + FEEDBACK.hurtFlashMs
     hurtText = `-${amount}`
     hurtSource = ''
+    hurtWeight = 1
     playActionEmote('hurt')
     kickRig(0, HIT_FEEL.hurtShake)
     return
@@ -202,7 +216,7 @@ export function setupHitFeedback(): void {
     if (data.kind === 'minionHit' && data.address === getMyAddress()) hitMarkerUntil = Date.now() + FEEDBACK.hitMarkerMs
     if (data.kind === 'hurt') onHurt(data.address, data.amount)
     if (data.kind === 'turretHit') onAidHit('TURRET', data.amount)
-    if (data.kind === 'purgeHit') onAidHit('REACTOR PURGE', data.amount)
+    if (data.kind === 'purgeHit') onAidHit(PURGE_SOURCE, data.amount)
   })
   room.onMessage('botAttack', onBotAttack)
 }

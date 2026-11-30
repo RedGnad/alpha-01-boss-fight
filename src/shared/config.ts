@@ -613,6 +613,12 @@ export const BOSS_MOVES = {
 // glow like embers toward their tips and its heart is red (mimic-visual.ts, setEnraged), a red light and rising
 // embers stay on it. A monster shown enraged on its own body after a roar, with a mark on the HUD beside it: Monster
 // Hunter World (mp1st.com, "Monster Hunter World Enraged Monsters Guide", read 28 Nov 2026).
+// The red light under the Parasite (src/client/boss-light.ts; founder, 30 Nov: "la lumière rouge qu'il y a dans la
+// cutscene sous le boss, je me demande si on peut la garder tout le temps sous lui pour l'effet dramatique"): in the
+// final the possession's own (POSSESSION_FX.light, at the strength of its hold), in the hunt a fainter one ("moins
+// intense pour cette phase en particulier"; at the final's strength the whole corridor turned pink and the attacks'
+// shapes on the deck were hard to see), and in the end scene the boss has won (END_CINEMATIC.redStrength). Beating slowly.
+export const BOSS_LIGHT = { intensity: 102000, range: 10, hunt: { intensity: 30000, range: 8 }, height: 1.2, fadeSeconds: 0.5, beat: { depth: 0.25, rate: 1.4 } }
 export const BERSERK_FX = {
   color: { r: 1, g: 0.14, b: 0.06 },
   ringAfter: 0.35,
@@ -817,7 +823,8 @@ export const BOT_MINION_REACH = 12
 export const BOT_REVIVE_RANGE = (40 * SHIP_SIZE) / 64
 
 // Hit feedback (founder, 18 Nov: "un retour clair quand on touche et quand on est touché").
-export const FEEDBACK = { hitMarkerMs: 220, hurtFlashMs: 400, damageNumberMs: 900, bodyFlashMs: 120 }
+// bossHit: how strong a hero's round shows on the player-boss's own screen, against a hero's hurt or a purge (1).
+export const FEEDBACK = { hitMarkerMs: 220, hurtFlashMs: 400, damageNumberMs: 900, bodyFlashMs: 120, bossHit: 0.2 }
 
 // What the Bulwark's two abilities look like, for everyone (client/bulwark-fx.ts; founder, 26 Nov: "des visuels
 // intéressants pour des attaques spéciales comme les autres classes car aujourd'hui on comprend pas visuellement
@@ -1255,16 +1262,23 @@ export const END_CINEMATIC = {
   // A light on the cast's faces (24 Nov, seen in the Explorer: the risen hero's dark clothes read black under the
   // ship's night light): in front of them, toward the camera, at chest height.
   keyLight: { distance: 1.6, intensity: 40000, range: 6, color: { r: 0.85, g: 0.75, b: 1 } },
-  // The risen hero: a stronger light closer to his face, and the mimic's violet glow from below (24 Nov: he read as a
-  // dark silhouette).
+  // The risen hero: a stronger light closer to his face, and the mimic's glow from below (24 Nov: he read as a dark
+  // silhouette). The glow is the boss's red since 30 Nov (it was violet; founder: the red light "doit être aussi dans la
+  // cinématique de fin quand le boss a gagné", then, of a first strength more than twice this: "j'aime bien la light
+  // rouge mais j'aimerais qu'elle soit moins intense").
   villainLight: { distance: 1.2, height: 3.8, intensity: 90000, range: 4 },
-  underGlow: { height: 3.0, intensity: 45000, range: 3.5, color: { r: 0.6, g: 0.2, b: 1 } },
+  underGlow: { height: 3.0, intensity: 40000, range: 4, color: { r: 0.95, g: 0.08, b: 0.16 } },
   // The friends' hands go on his shoulder 2 s after they set off toward him, once they stand still.
   // The friends' hands on the saved hero's shoulder 3.2 s in since 25 Nov (was 6; founder: "encore trop longue avant
   // d'arriver au moment où les héros ont leur main sur l'épaule du survivant"); he is up 3.4 s in, dazed.
   // Later since 28 Nov, to make room for the mimic's death (`death` below): it burst 1.3 s in, the friends' hands
   // landed at 3.2 s.
   // `eyes` is the earliest the red eyes light: they wait for the risen hero to hold his final pose (`villainStill`).
+  // How far before the boss its red light stands when it has won (BOSS_LIGHT), and how many times as strong.
+  redAhead: 2.1,
+  redStrength: 0.9,
+  // Where the player's own avatar waits: this far behind or beside the camera.
+  aside: 1.3,
   // The end scene opens on black, held `hold` seconds and lifted over `seconds`: the body made for it stands white
   // until its textures come, half a second at most (filmed 30 Nov).
   fade: { hold: 0.6, seconds: 0.35 },

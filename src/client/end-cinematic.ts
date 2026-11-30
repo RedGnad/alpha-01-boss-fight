@@ -20,7 +20,7 @@ import { attachHelmet, playHelmet } from './helmet-fold'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { getPlayer } from '@dcl/sdk/players'
 import { BotBody } from '../shared/components'
-import { BASE_WEARABLE_URN, BOSS_SCALE, BOTS, END_CINEMATIC, HELMET_FOLD, MIMIC_HOME, MimicMode, Phase, Result } from '../shared/config'
+import { BASE_WEARABLE_URN, BOSS_SCALE, BOTS, END_CINEMATIC, END_SECONDS, HELMET_FOLD, MIMIC_HOME, MimicMode, Phase, Result } from '../shared/config'
 import { floorHeight, freeDistance, SPAWN } from '../shared/ship-layout'
 import { setInputLock } from './input-lock'
 import { burstMimicDeath, getDeathShake, mimicDeathSystem, startMimicDeath, stopMimicDeath } from './death-fx'
@@ -70,6 +70,8 @@ type Stage = {
   steps: { at: number; run: () => void }[]
   // Copies replaced by another (swap), removed a moment later.
   retired: Member[]
+  // The player stands by the stage, not in the lobby yet.
+  away: boolean
 }
 
 let stage: Stage | null = null
@@ -87,6 +89,14 @@ let heldAddress = ''
 
 export function isEndCinematicRunning(): boolean {
   return stage !== null
+}
+
+// Where the boss's red light stands in the end scene it has won, or null (boss-light.ts): before the body, toward the
+// camera, so it lights what the camera sees of it (under the body it showed as a few red glints).
+export function getBossVictorySpot(): { x: number; z: number } | null {
+  if (!stage || stage.heroesWon) return null
+  const ahead = rotateY(stage.yaw, 0, END_CINEMATIC.redAhead)
+  return { x: stage.at.x + ahead.x, z: stage.at.z + ahead.z }
 }
 
 // How black the screen is as the end scene opens (END_CINEMATIC.fade), 0 to 1.
@@ -162,6 +172,22 @@ function chooseShot(at: Vector3): { at: Vector3; dirX: number; dirZ: number; dis
     }
   }
   return { at: MIMIC_HOME, dirX: 0, dirZ: 1, distance: END_CINEMATIC.camera.minDistance }
+}
+
+// A free spot out of the camera's sight by its side: behind it, or to its left or right.
+function standBeside(camera: Vector3, dirX: number, dirZ: number): Vector3 | null {
+  const { aside } = END_CINEMATIC
+  for (const [x, z] of [
+    [dirX, dirZ],
+    [dirZ, -dirX],
+    [-dirZ, dirX]
+  ]) {
+    if (freeDistance(camera.x, camera.z, x, z, aside + 0.5) < aside + 0.4) continue
+    const px = camera.x + x * aside
+    const pz = camera.z + z * aside
+    return Vector3.create(px, floorHeight(px, pz), pz)
+  }
+  return null
 }
 
 function lookOf(address: string): Look | null {
@@ -303,9 +329,13 @@ function start(): void {
   VirtualCamera.create(camera, { fov: look.fov, lookAtEntity: lookAt, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(0) } })
   MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
   setInputLock('endCinematic', true)
-  // The player's own avatar out of the shot: to the lobby, where the next round takes everyone anyway (the hiding area
-  // does not hide one's own avatar: 24 Nov, seen in the Explorer).
-  movePlayer({ newRelativePosition: Vector3.create(SPAWN.x, 0, SPAWN.z) }).catch((error) => console.error('[CLIENT] end cinematic move failed', error))
+  // The player's own avatar out of the shot (the hiding area does not hide one's own avatar: 24 Nov, seen in the
+  // Explorer), beside the camera. Not in the lobby as until 30 Nov: the Explorer only lights the lights near the player
+  // (unity-explorer, LightSourceCullingSystem and LightSourceLodSystem: ranked and cut by their distance to the
+  // character, not to the camera), so a scene that ended in the middle of the base had none of its own.
+  const standby = standBeside(from, shot.dirX, shot.dirZ)
+  const aside = standby ?? Vector3.create(SPAWN.x, 0, SPAWN.z)
+  movePlayer({ newRelativePosition: aside }).catch((error) => console.error('[CLIENT] end cinematic move failed', error))
 
   // The hero it holds: the boss player, or the computer ally the draw gave it.
   const bossAddress = match.bossAddress || heldAddress
@@ -316,7 +346,7 @@ function start(): void {
   Transform.create(mimicRoot, { parent: root, rotation: Quaternion.fromEulerDegrees(0, yaw, 0) })
   const mimic = buildMimicVisual(mimicRoot, scale, Vector3.create(0, scale, 0), scale >= BOSS_SCALE ? 0.55 : 1)
 
-  stage = { startedAt, heroesWon, at, yaw, root, camera, lookAt, mimic, mimicRoot, saved: null, friends: [], extras: [], villain: null, head: null, eyes: [], fx: [], steps: [], retired: [] }
+  stage = { startedAt, heroesWon, at, yaw, root, camera, lookAt, mimic, mimicRoot, saved: null, friends: [], extras: [], villain: null, head: null, eyes: [], fx: [], steps: [], retired: [], away: standby !== null }
   const current = stage
   // The key light on the cast, between them and the camera.
   const key = END_CINEMATIC.keyLight
@@ -486,10 +516,18 @@ function start(): void {
   console.log(`[CLIENT] end cinematic: ${heroesWon ? 'heroes' : 'mimic'} at (${at.x.toFixed(1)}, ${at.z.toFixed(1)}), camera ${shot.distance.toFixed(1)} m`)
 }
 
+// The next round starts from the lobby: the player goes back there under the last second of the scene.
+function backToLobby(current: Stage): void {
+  if (!current.away) return
+  current.away = false
+  movePlayer({ newRelativePosition: Vector3.create(SPAWN.x, 0, SPAWN.z) }).catch((error) => console.error('[CLIENT] end cinematic move failed', error))
+}
+
 function stop(): void {
   if (!stage) return
   const current = stage
   stage = null
+  backToLobby(current)
   if (current.mimic) destroyMimicVisual(current.mimic)
   stopMimicDeath()
   for (const member of [...allMembers(current), ...current.retired]) engine.removeEntity(member.entity)
@@ -545,6 +583,7 @@ export function endCinematicSystem(dt: number): void {
   if (!stage) return
   const elapsed = (Date.now() - stage.startedAt) / 1000
   while (stage.steps.length > 0 && stage.steps[0].at <= elapsed) stage.steps.shift()!.run()
+  if (elapsed >= END_SECONDS - 1) backToLobby(stage)
   watchHead(stage, elapsed, dt)
   if (stage.mimic) animateMimicVisual(stage.mimic, dt)
   // The mimic's death, and the picture trembling with it: the point the camera looks at is shaken.

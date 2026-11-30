@@ -25,6 +25,7 @@ import { cursorSystem } from './cursor'
 import { arrivalSystem, setupArrival } from './arrival'
 import { berserkFxSystem } from './berserk-fx'
 import { breachSystem } from './breach'
+import { bossLightSystem } from './boss-light'
 import { landingSystem, setupLanding } from './landing'
 import { setupOuterAirlock } from './outer-airlock'
 import { cutsceneSystem } from './cutscene'
@@ -146,6 +147,7 @@ export function initClient(): void {
   engine.addSystem(finalViewSystem)
   engine.addSystem(winnersCameraSystem)
   engine.addSystem(growthsViewSystem)
+  engine.addSystem(bossLightSystem)
   engine.addSystem(soundSystem)
   setupHud()
   setupSky()

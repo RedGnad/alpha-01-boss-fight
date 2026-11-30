@@ -590,7 +590,7 @@ function Hud() {
       {hurt ? (
         <UiEntity
           uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}
-          uiBackground={{ color: Color4.create(1, 0, 0, 0.12 + 0.28 * hurt.strength) }}
+          uiBackground={{ color: Color4.create(1, 0, 0, (0.12 + 0.28 * hurt.strength) * hurt.weight) }}
         />
       ) : null}
       {deathFlash > 0 ? (
@@ -621,7 +621,7 @@ function Hud() {
       ) : null}
       {hurt ? (
         <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 620, left: 860 }, width: 200, height: 80, pointerFilter: 'none' }}>
-          <Txt value={hurt.text} size={64} color={Color4.create(1, 0.25, 0.2, Math.min(1, 0.4 + hurt.strength))} width={200} height={80} align="middle-center" bold />
+          <Txt value={hurt.text} size={hurt.weight < 1 ? 34 : 64} color={Color4.create(1, 0.25, 0.2, Math.min(1, 0.4 + hurt.strength) * (hurt.weight < 1 ? 0.7 : 1))} width={200} height={80} align="middle-center" bold />
         </UiEntity>
       ) : null}
       {hurt && hurt.source ? (

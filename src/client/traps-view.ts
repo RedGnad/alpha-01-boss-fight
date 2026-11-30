@@ -1,7 +1,7 @@
 import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { Trap } from '../shared/components'
-import { ABILITIES, BOSS_SCALE, MimicMode, TRAP_FX } from '../shared/config'
+import { Minion, Trap } from '../shared/components'
+import { ABILITIES, BOSS_SCALE, MimicMode, MINIONS, TRAP_FX } from '../shared/config'
 import { room } from '../shared/messages'
 import { getComputerMimicHitPoint } from './computer-mimic'
 import { getPossessedHitPoint } from './mimic'
@@ -35,6 +35,7 @@ const shown = new Map<Entity, Shown>()
 // Traps just gone, for the catch's place: the server removes the trap as it says 'trapped'.
 const gone: { owner: string; at: Vector3; time: number }[] = []
 const cages: Cage[] = []
+let smallHeardAt = 0
 
 function glow(intensity: number, alpha = 1) {
   return {
@@ -122,10 +123,18 @@ function mimicBody(): { at: Vector3; scale: number } | null {
   return { at: Vector3.create(point.x, 0, point.z), scale }
 }
 
-// The trap shuts: a cage round the body it holds, or round where the trap lay.
-function shut(owner: string): void {
+// Where a small mimic stands (the server's id), for its cage.
+function smallBody(id: number): { at: Vector3; scale: number } | null {
+  for (const [, minion, transform] of shipEntities(Minion, Transform)) {
+    if (minion.minionId === id) return { at: Vector3.create(transform.position.x, 0, transform.position.z), scale: MINIONS.scale }
+  }
+  return null
+}
+
+// The trap shuts: a cage round the body it holds, or round where the trap lay. `small`: a small mimic's id.
+function shut(owner: string, small = -1): void {
   const now = Date.now()
-  const body = mimicBody()
+  const body = small >= 0 ? smallBody(small) : mimicBody()
   const last = gone.filter((trap) => trap.owner === owner && now - trap.time < 1500).pop()
   const lying = Array.from(shown.values()).filter((trap) => trap.owner === owner)
   const place = body?.at ?? last?.at ?? lying[0]?.at
@@ -243,6 +252,16 @@ export function setupTrapsView(): void {
       showToast(data.address === getMyAddress() ? 'Your trap holds it! Hit it now' : `${displayName(data.address)}'s trap holds it! Hit it now`, 2)
       playSfx(SFX.stun, 0.7)
       shut(data.address)
+    }
+    // A small mimic (server/minions.ts): the same cage round each one caught, the sound once.
+    if (data.kind === 'trappedSmall') {
+      const now = Date.now()
+      if (now - smallHeardAt > 300) {
+        smallHeardAt = now
+        playSfx(SFX.stun, 0.5)
+        if (data.address === getMyAddress()) showToast('Your trap caught one!', 2)
+      }
+      shut(data.address, data.amount)
     }
   })
 }

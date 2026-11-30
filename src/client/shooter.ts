@@ -83,6 +83,21 @@ export function isShooterAiming(): boolean {
   return active
 }
 
+// Out of the shoulder camera in the lobby (a capsule entered, founder, 30 Nov: "la caméra a un mouvement pas très
+// satisfaisant en se remettant par défaut, on la voit partir aux fraises une fraction de seconde"): the Explorer takes
+// its own camera back where it last pointed, however long ago, and swings. So it is turned first to where the shoulder
+// camera looks: a look asked while a scene camera is on waits, and is applied as the Explorer's own comes back
+// (unity-explorer, ApplyCinemachineCameraInputSystem, ForceLookAt). Not in a fight: it goes through a move on the spot.
+function handCameraBack(yaw: number): void {
+  const phase = getMatchState()?.phase
+  if (phase !== Phase.Lobby && phase !== Phase.ClassChoice) return
+  const at = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (!at) return
+  const heading = (yaw * Math.PI) / 180
+  const target = Vector3.create(at.x + Math.sin(heading) * 6, at.y + 1.4, at.z + Math.cos(heading) * 6)
+  movePlayer({ newRelativePosition: Vector3.create(at.x, at.y, at.z), cameraTarget: target, avatarTarget: target }).catch(() => undefined)
+}
+
 function setActive(on: boolean): void {
   if (on === active) return
   active = on
@@ -91,7 +106,9 @@ function setActive(on: boolean): void {
     rayOrigin = engine.addEntity()
     Transform.create(rayOrigin, {})
   } else {
+    const yaw = getRigYaw()
     if (isRigActive()) stopRig()
+    if (yaw !== null) handCameraBack(yaw)
     if (rayOrigin !== null) engine.removeEntity(rayOrigin)
     rayOrigin = null
     chargeFiresAt = 0

@@ -32,7 +32,7 @@ import { damageComputerMimic, getComputerMimic, getMimicMode, onMimicHitHero, pu
 import { getMutablePlayerState, getPlayerAddresses, getPlayerState, isBotAddress } from './roster'
 import { placeTrap } from './traps'
 import { statsDeath, statsDown, statsHeroDamaged, statsRevive } from './round-stats'
-import { damageMinion, getMinionPosition, listMinions } from './minions'
+import { damageMinion, getMinionPosition, listMinions, pushMinion } from './minions'
 import { shipAudience } from './audience'
 import { perShip, toShip } from './ships'
 
@@ -752,10 +752,12 @@ function chargeRun(sender: string, heading: { x: number; z: number } | null): Ch
 // not reached (it was, while the reach was counted from where the Bulwark stood: seen in a test, 26 Nov).
 function chargeReaches(run: ChargeRun | null): boolean {
   const body = targetBody()
-  if (!run || !body) return false
-  const girth = MIMIC.radius * body.scale
-  const px = body.position.x
-  const pz = body.position.z
+  return body !== null && runReaches(run, body.position.x, body.position.z, MIMIC.radius * body.scale)
+}
+
+// Whether a run reaches a body of this `girth` standing at (px, pz).
+function runReaches(run: ChargeRun | null, px: number, pz: number, girth: number): boolean {
+  if (!run) return false
   if (distance2d(run.toX, run.toZ, px, pz) <= ABILITIES.charge.hitRange + girth) return true
   const sx = run.toX - run.fromX
   const sz = run.toZ - run.fromZ
@@ -783,16 +785,34 @@ export function stunByCharge(sender: string): boolean {
   return true
 }
 
+// The small mimics on a charge's way are hit and shoved as the mimic is, away from where it started (founder, 30 Nov,
+// asked whether it should: "oui"; it went through them). How many it reached.
+function chargeSmall(sender: string, run: ChargeRun | null): number {
+  if (!run) return 0
+  let count = 0
+  for (const minion of listMinions()) {
+    if (!runReaches(run, minion.position.x, minion.position.z, MINIONS.radius)) continue
+    count++
+    const dx = minion.position.x - run.fromX
+    const dz = minion.position.z - run.fromZ
+    const far = Math.sqrt(dx * dx + dz * dz)
+    if (far > 0.01) pushMinion(minion.id, dx / far, dz / far, ABILITIES.charge.push)
+    damageMinion(minion.id, heroStrength(ABILITIES.charge.damage), sender)
+  }
+  return count
+}
+
 // The charge lands: what it reaches is hit, and shoved if it was not stunned.
 function landCharge(sender: string, run: ChargeRun | null, stunned: boolean): void {
   if (!isActiveHero(sender)) return
   if (stunned) sendFx('stun', sender)
   const reached = chargeReaches(run)
+  const small = chargeSmall(sender, run)
   const body = targetBody()
   const where = run && body ? `, run (${run.fromX.toFixed(1)}, ${run.fromZ.toFixed(1)}) to (${run.toX.toFixed(1)}, ${run.toZ.toFixed(1)}), mimic at (${body.position.x.toFixed(1)}, ${body.position.z.toFixed(1)})` : ''
-  log(`charge by ${sender}: ${stunned ? 'the mimic stunned in its wind-up' : reached ? 'a hit, no stun' : 'nothing reached'}${where}`)
+  log(`charge by ${sender}: ${stunned ? 'the mimic stunned in its wind-up' : reached ? 'a hit, no stun' : 'nothing reached'}${small > 0 ? `, ${small} small mimics hit` : ''}${where}`)
   if (!reached) {
-    if (!stunned) sendFx('chargeMissed', sender)
+    if (!stunned && small === 0) sendFx('chargeMissed', sender)
     return
   }
   applyHeroDamage(sender, ABILITIES.charge.damage)
