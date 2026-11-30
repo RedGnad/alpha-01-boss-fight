@@ -178,9 +178,10 @@ export function possessedMimicSystem(dt: number): void {
   const pose = currentPose()
   setPose(visual.body, pose)
   // The body's frame is the base's own (it does not turn): a move's direction and the walk are given as they are.
-  if (animateMimicVisual(visual.body, dt, 1, bossMotion(visual, rig.address, dt), Quaternion.Identity()) > 0) {
-    const entity = findPlayerEntity(rig.address)
-    const at = entity !== null ? Transform.getOrNull(entity)?.position : undefined
+  const bossEntity = findPlayerEntity(rig.address)
+  const bossAt = bossEntity !== null ? Transform.getOrNull(bossEntity)?.position : undefined
+  if (animateMimicVisual(visual.body, dt, 1, bossMotion(visual, rig.address, dt), Quaternion.Identity(), bossAt ?? null, visual.mine) > 0) {
+    const at = bossAt
     if (at) playMimicStep(at)
   }
 }

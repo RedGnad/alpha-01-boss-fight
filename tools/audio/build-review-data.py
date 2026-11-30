@@ -59,7 +59,6 @@ GROUPS = [
         ('music-lobby', 'Lobby', 'Un extrait de 20 secondes.', (20, 20.0)),
         ('music-hunt', 'La chasse', 'Un extrait de 20 secondes.', (20, 20.0)),
         ('music-final', 'La finale', 'Un extrait de 20 secondes.', (30, 20.0)),
-        ('music-last-hero', 'Le dernier héros', 'Un extrait de 20 secondes.', (15, 20.0)),
         ('music-end', "L'écran de fin", 'Un extrait de 20 secondes.', (0, 20.0)),
     ]),
 ]

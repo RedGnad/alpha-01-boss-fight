@@ -273,7 +273,9 @@ function panelDone(current: ConsoleGame): void {
   room.send('consolePanel', { consoleId: current.consoleId }).catch((error) => console.error('[CLIENT] consolePanel failed', error))
   current.panelsSolved += 1
   current.solvedUntil = Date.now() + CONSOLE.solvedPauseMs
-  playSfx(SFX.heal, 0.5)
+  // The console's own relay (founder, 30 Nov, of the heal's chime it played: "je sais pas pourquoi un panneau de
+  // console aurait le même bruit").
+  playSfx(SFX.console, 0.6)
 }
 
 function isPaused(current: ConsoleGame): boolean {

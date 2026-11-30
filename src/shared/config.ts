@@ -1160,25 +1160,21 @@ export const OBJECTIVE_ALERT = {
   pipNear: 6
 }
 
-// The Parasite's matter (founder, 30 Nov: "et le visuel du boss ?... des essais à voir"; the four tries photographed
-// in the game: docs/concept/ui/parasite-body-tries.jpg). `mode` 'none': the black spheres of 26 Nov. 'all': thin
-// seams of its core's energy run over every sphere of the body (an emissive texture, tools/vfx/make-seam-texture.py);
-// 'core': over the clump round the heart only, the limbs left black. The seams glow at `intensity` in `rest`'s
-// colour and take the pose's colour, as the heart does, so a move reads from every side (the heart is hidden from
-// behind): `windup` while it charges, `strike` as it lands, `stunned`; `rage` in the berserk. The small ones keep
-// their plain black.
-export const PARASITE_SEAMS = {
-  mode: 'none' as 'none' | 'all' | 'core',
-  texture: 'assets/images/parasite-seams.png',
-  intensity: 3.2,
-  rest: { r: 1, g: 0.1, b: 0.32 },
-  windup: { r: 1, g: 0.15, b: 0.1 },
-  windupIntensity: 6,
-  strike: { r: 1, g: 1, b: 1 },
-  strikeIntensity: 5,
-  stunned: { r: 0.3, g: 0.6, b: 1 },
-  stunnedIntensity: 3,
-  rage: { r: 1, g: 0.18, b: 0.06 }
+// The Parasite's matter since 30 Nov (founder, of four tries walked round in a local window, today's body, spikes,
+// a flowing surface, both: "j'aime bien le quatrième"; his brief: "sur la forme des boules, par exemple en prenant
+// exemple sur le ferrofluid, et ça devrait être animé... si on ajoute une texture elle devra être mouvante", no lava,
+// no cracks). On the big body only, the small ones keep their plain black.
+// - flow: a faint dark sheen and its relief (tools/vfx/make-flow-textures.py) slide over every sphere and spike,
+//   each its own way, `speed` of the image a second, so the lights' reflections crawl over the black matter.
+// - spikes: `count` black cones spread round the clump, their feet `root` inside it. At rest each is `rest` long and
+//   ripples by `ripple`. They bristle toward the player who looks, as toward a magnet: up to `reach` longer on the
+//   side that faces them, in full within `near` metres, not at all beyond `far`, and pulsing. All of them surge
+//   (`surge` of the reach) while it charges a move and as it strikes, and fall to `limp` of their rest when it is
+//   stunned; longer and faster in the berserk (`rage`). On the boss player's own body they stay at `own` of their
+//   length, so they do not fill their view.
+export const PARASITE_MATTER = {
+  flow: { texture: 'assets/images/parasite-flow.png', relief: 'assets/images/parasite-flow-normal.png', speed: 0.07, metallic: 0.6, roughness: 0.2 },
+  spikes: { count: 96, root: 0.4, rest: 0.2, reach: 0.8, width: 0.26, ripple: 0.1, near: 6, far: 16, surge: 0.8, limp: 0.15, rage: 1.5, own: 0.5 }
 }
 
 // Leaderboard of team times: the crew's time from the start of the hunt to the mimic's death (one health bar since
@@ -1585,14 +1581,19 @@ export const BREACH = {
 // the reveal (POSSESSION_FX.revealAt), just after the clip ends.
 export const POSSESSION_EMOTE = 'assets/animations/possession_emote.glb'
 // What everyone sees at the contact (founder, 21 Nov: "ce qui va faire la différence c'est surtout les effets des
-// tentacules du mimic et de son apparition autour du joueur"). Seconds from the contact, measured on each client:
+// tentacules du mimic et de son apparition autour du joueur"; 30 Nov: round the host's own skeleton, no cocoon, "un
+// parasite extraterrestre qui vient pour contrôler"). Seconds from the contact, measured on each client:
 // - impact: a red flash, a shock wave on the floor and sparks (flashSeconds, waveSeconds, waveRadius);
-// - the black pool spreads under the host (pool*), and a red light rises from it (light*);
-// - tentacles climb around the body in a spiral and tighten (wrap*); motes rise along them;
-// - bigger tentacles rise from the pool's edge and close over the head like a cage (cage*), then a black cocoon
-//   swallows the host (cocoon*);
-// - the reveal: the avatar is hidden, the cocoon bursts (a white-red flash, black shards, sparks, a wider wave)
-//   and the full-size mimic pops out in its place, overshooting its size before it settles (pop*).
+// - the black pool spreads under the host (pool*), a red light beats over it like a heart, faster and faster
+//   (light*, heart: beats a second at first and at the reveal), motes rise (motesFrom);
+// - the catches (possession-fx.ts, CATCHES): tentacles whip out of the pool's rim, catch the host's ankles, wrists
+//   and waist, pull taut and hold; a thick one rises behind and plunges into the nape of the neck; each leaves clots
+//   of matter where it holds, and once the neck is taken the matter takes the skull and the chest (TAKEN). A clot
+//   pops over `grip.popSeconds`, overshooting to `grip.overshoot` times its size, then trembles; swells of matter
+//   run up a holding tentacle into the host, `grip.swellFrom` a second at first, `grip.swellTo` at the reveal;
+// - from `grip.joinFrom` everything thickens by `grip.joinGrow`;
+// - the reveal: the avatar is hidden, the hold is gone (a white-red flash, black shards, sparks, a wider wave) and
+//   the full-size mimic stands in its place, overshooting its size before it settles (pop*).
 // The camera starts close on the impact and pulls back to frame the boss (camera, in metres from the host).
 export const POSSESSION_FX = {
   flashSeconds: 0.35,
@@ -1605,24 +1606,9 @@ export const POSSESSION_FX = {
   poolSeconds: 0.7,
   poolRadius: 1.35,
   poolGrowth: 0.25,
-  wrapFrom: 0.3,
-  wrapSeconds: 1.3,
-  wrapCount: 5,
-  wrapSegments: 18,
-  wrapRadius: 0.46,
-  wrapTightRadius: 0.3,
-  wrapHeight: 1.8,
-  wrapTurns: 1.35,
-  wrapThickness: { base: 0.2, tip: 0.07 },
-  cageFrom: 1.3,
-  cageSeconds: 1.1,
-  cageCount: 6,
-  cageSegments: 12,
-  cageHeight: 2.7,
-  cageThickness: { base: 0.42, tip: 0.12 },
-  cocoonFrom: 2.3,
-  cocoonSeconds: 0.25,
-  cocoonSize: { width: 1.15, height: 2.3 },
+  motesFrom: 0.3,
+  grip: { popSeconds: 0.16, overshoot: 1.35, tremble: 0.07, joinFrom: 2.3, joinGrow: 0.7, swellFrom: 1.2, swellTo: 3.2 },
+  heart: { from: 1.6, to: 6 },
   revealAt: 2.6,
   burstSeconds: 0.3,
   burstFlashSize: 5,

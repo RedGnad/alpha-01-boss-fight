@@ -30,7 +30,6 @@ loudness (EBU R128) and peak of every file.
 | [Inevitable](https://opengameart.org/content/inevitable) | Vitalezzz | `music-lobby.ogg` | levelled to -18 LUFS |
 | [Tactical Pursuit](https://opengameart.org/content/tactical-pursuit), **CC-BY 3.0**, credit required (NOTICE.md) | Matthew Pablo | `music-hunt.ogg` | levelled to -18 LUFS; chosen by the founder 24 Nov (was Emma_MA's "Determined Pursuit") |
 | [Curse of the Moon](https://opengameart.org/content/curse-of-the-moon) | Vitalezzz | `music-final.ogg` | levelled to -18 LUFS; chosen by the founder 24 Nov (was Juhani Junkala's "Epic Boss Battle") |
-| [Epic Endgame Cinematic](https://opengameart.org/content/epic-endgame-cinematic) | cynicmusic | `music-last-hero.ogg` | levelled to -18 LUFS |
 | [Claimed by the Void](https://opengameart.org/content/claimed-by-the-void) | Vitalezzz | `music-end.ogg` | the end of a match, won or lost; first 28 s, faded out over the last 4, levelled to -18 LUFS; chosen by the founder 24 Nov (was cynicmusic's "Victory Theme for RPG" and the defeat theme below) |
 | [Medieval: Defeat Theme](https://opengameart.org/content/medieval-defeat-theme) | RandomMind | `lose.ogg` | first 14 s, faded out; since 24 Nov only a hero's death, cut to 1.5 s by the game |
 

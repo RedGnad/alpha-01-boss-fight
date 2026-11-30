@@ -1,4 +1,7 @@
 import {
+  AvatarAnchorPointType,
+  AvatarAttach,
+  AvatarShape,
   Billboard,
   BillboardMode,
   engine,
@@ -20,30 +23,88 @@ import { findPlayerEntity, getDrawResult, getMatchState } from './state'
 import { shipEntities } from './ship-space'
 
 // The possession at the contact of the switch's rush, on every client (POSSESSION_FX in config.ts): the impact, the
-// black pool, the tentacles climbing around the host, the cage closing over the head, the cocoon, then the burst
-// where the full-size mimic pops out in the host's place. Built from primitives and particles (docs:
-// 3d-content-essentials/shape-components, particle-system, lights), parked at scale zero between possessions.
-// A tentacle is a chain of stretched spheres along a path, each turned along the path, overlapping so it reads as one
-// body; it grows by showing its chain from the base up.
+// black pool, then the Parasite taking control of its host: tentacles whip out of the pool and catch the host's
+// ankles, wrists and waist, pull taut and hold the body up like a puppet's; a thick one rises behind, arches over and
+// plunges into the nape of the neck; its matter takes the skull; then the full-size Parasite stands in the host's
+// place.
+// Played round the host's own skeleton since 30 Nov (founder: "pas faite en fonction du squelette du personnage
+// pris, là où ça pourrait être très dramatique... pas une grosse boule"; then, of a first version that hung clots on
+// every bone: "ça suit strictement le squelette au lieu de jouer autour... il faut garder ce genre d'idée [the
+// tentacles] mais plus penser à un parasite extraterrestre qui vient pour contrôler le user, là on dirait juste une
+// armure de boules"). Each tentacle runs from a place on the pool's rim to one bone of the host's avatar, wherever
+// the possession's clip takes it (thrown, lifted, arms flung wide, curled): an entity hung on the bone with
+// AvatarAttach (a player by their address, a computer ally by its AvatarShape's id, as the helmets and the weapons
+// do) is given the bone's place every frame, and the Explorer writes it back into the entity's Transform, relative
+// to the local player (player-avatar skill). A tentacle is a chain of stretched spheres along a path, each turned
+// along the path, overlapping so it reads as one body; it shoots out by showing its chain from the base up.
+// Built from primitives and particles (docs: 3d-content-essentials/shape-components, particle-system, lights); the
+// flashes, the pool and the light are parked at scale zero between possessions, the hold is made at the contact and
+// removed at the reveal.
 // This module owns the start of a possession (the draw's sequence number changes at the contact); the camera
 // (cinematic.ts), the avatar's hiding (boss-avatar.ts) and the boss body's pop (mimic.ts, computer-mimic.ts) read it.
 
 const FX = POSSESSION_FX
 const MIMIC_TINT = Color3.create(HUD_STYLE.colors.mimic.r, HUD_STYLE.colors.mimic.g, HUD_STYLE.colors.mimic.b)
 const INK = { albedoColor: Color4.create(0.015, 0.012, 0.02, 1), metallic: 0.55, roughness: 0.16, castShadows: false }
+// The Parasite's own black matter (mimic-visual.ts, BLACK), for the clots it leaves on the host.
+const MATTER = { albedoColor: Color4.create(0.02, 0.02, 0.025, 1), metallic: 0.3, roughness: 0.35, castShadows: false }
+// A tentacle's end glows in the Parasite's colour: where it takes hold.
 const TIP = {
   albedoColor: Color4.create(MIMIC_TINT.r * 0.5, MIMIC_TINT.g * 0.5, MIMIC_TINT.b * 0.5, 1),
   emissiveColor: MIMIC_TINT,
   emissiveIntensity: 3.5,
   castShadows: false
 }
-// The pool's glowing rim and the cocoon's dull glow.
+// The pool's glowing rim.
 const RIM = { albedoColor: Color4.create(MIMIC_TINT.r, MIMIC_TINT.g, MIMIC_TINT.b, 1), emissiveColor: MIMIC_TINT, emissiveIntensity: 2.5, castShadows: false }
-const COCOON = { albedoColor: Color4.create(0.03, 0.01, 0.03, 1), emissiveColor: MIMIC_TINT, emissiveIntensity: 0.35, metallic: 0.5, roughness: 0.2, castShadows: false }
-// Each tentacle's last segments glow.
-const GLOWING_TIP_SEGMENTS = 2
 
-type Tentacle = { segments: Entity[]; angle: number; turn: number; height: number; phase: number }
+// The catches, in their order: the bone each tentacle goes for, when it shoots out (seconds from the contact) and
+// for how long, its thickness at the pool and at the bone, how high it arches, how many spheres it is made of, and
+// where on the rim it starts: `turn` radians round from the bone's own side, or from behind the host (`behind`).
+// `rest` is where the bone is taken to be until the Explorer has told its place (x to the host's right, y up, z ahead).
+// `clots`: the spheres of matter left on the bone once caught.
+type Catch = {
+  bone: AvatarAnchorPointType
+  from: number
+  shoot: number
+  thick: number
+  thin: number
+  arch: number
+  segments: number
+  turn: number
+  behind: boolean
+  rest: { x: number; y: number; z: number }
+  clots: number
+}
+const CATCHES: Catch[] = [
+  { bone: AvatarAnchorPointType.AAPT_LEFT_FOOT, from: 0.2, shoot: 0.2, thick: 0.2, thin: 0.09, arch: 0.35, segments: 10, turn: 0.7, behind: false, rest: { x: -0.12, y: 0.1, z: 0 }, clots: 2 },
+  { bone: AvatarAnchorPointType.AAPT_RIGHT_FOOT, from: 0.3, shoot: 0.2, thick: 0.2, thin: 0.09, arch: 0.35, segments: 10, turn: -0.7, behind: false, rest: { x: 0.12, y: 0.1, z: 0 }, clots: 2 },
+  { bone: AvatarAnchorPointType.AAPT_LEFT_HAND, from: 0.5, shoot: 0.22, thick: 0.2, thin: 0.075, arch: 0.75, segments: 14, turn: 0.4, behind: false, rest: { x: -0.45, y: 1.3, z: 0 }, clots: 2 },
+  { bone: AvatarAnchorPointType.AAPT_RIGHT_HAND, from: 0.62, shoot: 0.22, thick: 0.2, thin: 0.075, arch: 0.75, segments: 14, turn: -0.4, behind: false, rest: { x: 0.45, y: 1.3, z: 0 }, clots: 2 },
+  { bone: AvatarAnchorPointType.AAPT_HIP, from: 0.85, shoot: 0.22, thick: 0.24, thin: 0.11, arch: 0.5, segments: 12, turn: 2.6, behind: true, rest: { x: 0, y: 1, z: 0 }, clots: 2 },
+  // The one that takes control: thick, from behind, over the head and into the nape of the neck.
+  { bone: AvatarAnchorPointType.AAPT_NECK, from: 1.2, shoot: 0.34, thick: 0.34, thin: 0.14, arch: 1.25, segments: 18, turn: 0.25, behind: true, rest: { x: 0, y: 1.5, z: 0 }, clots: 3 }
+]
+// Once the neck is caught, the matter takes the skull, then the chest: clots on those bones, each after the one before.
+const TAKEN: { bone: AvatarAnchorPointType; after: number; count: number; radius: number; spread: number; y: number }[] = [
+  { bone: AvatarAnchorPointType.AAPT_HEAD, after: 0.12, count: 6, radius: 0.105, spread: 0.085, y: 0.07 },
+  { bone: AvatarAnchorPointType.AAPT_SPINE2, after: 0.4, count: 3, radius: 0.12, spread: 0.1, y: 0.08 }
+]
+const CLOT_STEP = 0.06
+// The sides a bone's clots sit on, round it.
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [0.7, 0.7],
+  [-0.7, -0.7]
+]
+
+type Clot = { entity: Entity; size: number; at: number; index: number }
+// A tentacle on its way or holding: its chain, the entity that follows its bone, its place on the rim once chosen.
+type Tentacle = { plan: Catch; segments: Entity[]; anchor: Entity; base: Vector3 | null; phase: number }
+type Grip = { anchors: Entity[]; tentacles: Tentacle[]; clots: Clot[] }
 
 type Parts = {
   root: Entity
@@ -53,10 +114,7 @@ type Parts = {
   burstWave: Entity
   pool: Entity
   rim: Entity
-  cocoon: Entity
   light: Entity
-  wraps: Tentacle[]
-  cages: Tentacle[]
 }
 
 export type Possession = {
@@ -69,10 +127,10 @@ export type Possession = {
 }
 
 type Play = Possession & {
-  stage: number
   revealed: boolean
   cleared: boolean
   emitters: { impact: Entity | null; motes: Entity | null; burst: Entity[] }
+  grip: Grip | null
 }
 
 let parts: Parts | null = null
@@ -149,22 +207,6 @@ function waveSprite(parent: Entity): Entity {
   return entity
 }
 
-function tentacles(root: Entity, count: number, segments: number, offset: number, alternate: boolean): Tentacle[] {
-  const result: Tentacle[] = []
-  for (let i = 0; i < count; i++) {
-    const chain: Entity[] = []
-    for (let j = 0; j < segments; j++) chain.push(sphere(root, j >= segments - GLOWING_TIP_SEGMENTS ? TIP : INK))
-    result.push({
-      segments: chain,
-      angle: offset + (i / count) * Math.PI * 2,
-      turn: alternate && i % 2 === 1 ? -1 : 1,
-      height: 0.88 + ((i * 7) % 5) * 0.045,
-      phase: i * 1.7
-    })
-  }
-  return result
-}
-
 function ensureParts(): Parts {
   if (parts) return parts
   const root = engine.addEntity()
@@ -180,24 +222,98 @@ function ensureParts(): Parts {
     burstWave: waveSprite(root),
     pool: disc(root, INK),
     rim: disc(root, RIM),
-    cocoon: sphere(root, COCOON),
-    light,
-    wraps: tentacles(root, FX.wrapCount, FX.wrapSegments, 0, true),
-    cages: tentacles(root, FX.cageCount, FX.cageSegments, Math.PI / FX.cageCount, false)
+    light
   }
   return parts
 }
 
+// The host's avatar, as AvatarAttach names it: a player's address, a computer ally's AvatarShape id.
+function hostAvatarId(host: string): string | null {
+  if (!host.startsWith('bot:')) return host
+  for (const [body, data] of shipEntities(BotBody)) if (data.address === host) return AvatarShape.getOrNull(body)?.id ?? null
+  return null
+}
+
+function boneAnchor(avatarId: string, bone: AvatarAnchorPointType): Entity {
+  const anchor = engine.addEntity()
+  Transform.create(anchor, {})
+  AvatarAttach.create(anchor, { avatarId, anchorPointId: bone })
+  return anchor
+}
+
+// A bone's clots, hung under its anchor at no size, to show from `at` on.
+function addClots(grip: Grip, anchor: Entity, count: number, radius: number, spread: number, y: number, at: number): void {
+  for (let i = 0; i < count; i++) {
+    const entity = sphere(anchor, MATTER)
+    Transform.getMutable(entity).position = Vector3.create(SIDES[i % 6][0] * spread, y + (i % 3) * 0.025, SIDES[i % 6][1] * spread)
+    grip.clots.push({ entity, size: radius * 2, at: at + i * CLOT_STEP, index: grip.clots.length })
+  }
+}
+
+// The hold on that avatar: a tentacle and an anchor for each catch, the clots each leaves, and the matter that takes
+// the head and the chest once the neck is caught. The chains hang under the possession's root, at no size.
+function buildGrip(avatarId: string, root: Entity): Grip {
+  const grip: Grip = { anchors: [], tentacles: [], clots: [] }
+  CATCHES.forEach((plan, i) => {
+    const anchor = boneAnchor(avatarId, plan.bone)
+    grip.anchors.push(anchor)
+    const segments: Entity[] = []
+    for (let j = 0; j < plan.segments; j++) segments.push(sphere(root, j === plan.segments - 1 ? TIP : INK))
+    grip.tentacles.push({ plan, segments, anchor, base: null, phase: i * 1.7 })
+    addClots(grip, anchor, plan.clots, plan.thin * 0.55, plan.thin * 0.5, 0, plan.from + plan.shoot)
+  })
+  const control = CATCHES[CATCHES.length - 1]
+  for (const taken of TAKEN) {
+    const anchor = boneAnchor(avatarId, taken.bone)
+    grip.anchors.push(anchor)
+    addClots(grip, anchor, taken.count, taken.radius, taken.spread, taken.y, control.from + control.shoot + taken.after)
+  }
+  return grip
+}
+
+function removeGrip(current: Play): void {
+  if (!current.grip) return
+  for (const clot of current.grip.clots) engine.removeEntity(clot.entity)
+  for (const tentacle of current.grip.tentacles) for (const entity of tentacle.segments) engine.removeEntity(entity)
+  for (const anchor of current.grip.anchors) engine.removeEntity(anchor)
+  current.grip = null
+}
+
+// A clot's size at `t`: nothing before its time, a pop that overshoots, then it trembles; all of them swell together
+// just before the reveal.
+function clotScale(clot: Clot, t: number): number {
+  const k = (t - clot.at) / FX.grip.popSeconds
+  if (k <= 0) return 0
+  const pop = k < 0.6 ? FX.grip.overshoot * easeOut(k / 0.6) : k < 1 ? FX.grip.overshoot + (1 - FX.grip.overshoot) * smooth((k - 0.6) / 0.4) : 1
+  const tremble = 1 + FX.grip.tremble * Math.sin(t * 31 + clot.index * 1.7)
+  const join = 1 + FX.grip.joinGrow * smooth((t - FX.grip.joinFrom) / (FX.revealAt - FX.grip.joinFrom))
+  return clot.size * pop * tremble * join
+}
+
+// Where a caught bone is, in the possession's own frame (its root stands at the host's feet at the contact): the
+// Explorer writes an attached entity's place relative to the local player. Until it has, the bone's resting place.
+function boneAt(current: Play, tentacle: Tentacle): Vector3 {
+  const written = Transform.getOrNull(tentacle.anchor)?.position
+  const me = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (written && me && (written.x !== 0 || written.y !== 0 || written.z !== 0)) {
+    return Vector3.create(me.x + written.x - current.origin.x, me.y + written.y - current.origin.y, me.z + written.z - current.origin.z)
+  }
+  const rest = tentacle.plan.rest
+  const forward = current.facing
+  return Vector3.create(forward.z * rest.x + forward.x * rest.z, rest.y, -forward.x * rest.x + forward.z * rest.z)
+}
+
 // Shows a chain along `pointAt` (u from 0 at the base to 1 at the tip) up to `growth`, the newest segment partly
-// grown, each segment stretched between its two path points and overlapping its neighbours.
-function placeChain(tentacle: Tentacle, pointAt: (u: number) => Vector3, growth: number, base: number, tip: number): void {
-  const n = tentacle.segments.length
+// grown, each segment stretched between its two path points and overlapping its neighbours; `widthAt` gives its
+// thickness along it.
+function placeChain(segments: Entity[], pointAt: (u: number) => Vector3, growth: number, widthAt: (u: number) => number): void {
+  const n = segments.length
   let from = pointAt(0)
   for (let j = 0; j < n; j++) {
     const u0 = j / n
     const u1 = (j + 1) / n
     const next = pointAt(u1)
-    const entity = tentacle.segments[j]
+    const entity = segments[j]
     if (growth <= u0) {
       hide(entity)
       from = next
@@ -206,7 +322,7 @@ function placeChain(tentacle: Tentacle, pointAt: (u: number) => Vector3, growth:
     const end = Vector3.lerp(from, next, Math.min(1, (growth - u0) / (u1 - u0)))
     const direction = Vector3.subtract(end, from)
     const length = Vector3.length(direction)
-    const width = base + (tip - base) * ((u0 + u1) / 2)
+    const width = widthAt((u0 + u1) / 2)
     const transform = Transform.getMutable(entity)
     transform.position = Vector3.lerp(from, end, 0.5)
     if (length > 0.001) transform.rotation = Quaternion.fromToRotation(Vector3.Forward(), direction)
@@ -215,26 +331,57 @@ function placeChain(tentacle: Tentacle, pointAt: (u: number) => Vector3, growth:
   }
 }
 
-// The spiral around the body: it flares out at the floor like roots, narrows toward the shoulders, and writhes.
-function wrapPoint(tentacle: Tentacle, u: number, radius: number, t: number): Vector3 {
-  const angle = tentacle.angle + tentacle.turn * u * Math.PI * 2 * FX.wrapTurns + t * 0.7 * tentacle.turn
-  const r = radius * (1 - 0.22 * u) + 0.5 * Math.pow(1 - u, 4) + 0.035 * Math.sin(t * 7 + tentacle.phase + u * 9)
-  return Vector3.create(Math.cos(angle) * r, FX.wrapHeight * tentacle.height * u, Math.sin(angle) * r)
-}
-
-// The cage: from the pool's edge up and over the head, the tips closing together above it (`close` from 0 to 1).
-function cagePoint(tentacle: Tentacle, u: number, poolRadius: number, close: number, t: number): Vector3 {
-  const r0 = poolRadius * 0.9
-  const r1 = poolRadius * 1.3
-  const y1 = FX.cageHeight * 0.7
-  const openRadius = poolRadius * 1.15
-  const r2 = openRadius + (0.1 - openRadius) * close
-  const y2 = FX.cageHeight * (0.93 + 0.07 * close)
-  const a = 1 - u
-  const r = a * a * r0 + 2 * a * u * r1 + u * u * r2 + 0.07 * Math.sin(t * 5 + tentacle.phase + u * 6) * u
-  const y = 2 * a * u * y1 + u * u * y2
-  const angle = tentacle.angle + 0.45 * u + 0.08 * Math.sin(t * 3 + tentacle.phase)
-  return Vector3.create(Math.cos(angle) * r, y, Math.sin(angle) * r)
+// A tentacle at `t`: before its time, nothing; then it whips out of the rim toward its bone, catches it, pulls taut
+// and holds, writhing less, while swells of matter run up it into the host, faster toward the reveal.
+function placeTentacle(current: Play, tentacle: Tentacle, t: number): void {
+  const plan = tentacle.plan
+  if (t < plan.from) return
+  const target = boneAt(current, tentacle)
+  if (!tentacle.base) {
+    // Its place on the rim: on the bone's own side of the host, or behind the host, turned round by `turn`.
+    const flat = Math.sqrt(target.x * target.x + target.z * target.z)
+    const forward = current.facing
+    let x = plan.behind || flat < 0.12 ? -forward.x : target.x / flat
+    let z = plan.behind || flat < 0.12 ? -forward.z : target.z / flat
+    const cos = Math.cos(plan.turn)
+    const sin = Math.sin(plan.turn)
+    ;[x, z] = [x * cos - z * sin, x * sin + z * cos]
+    tentacle.base = Vector3.create(x * FX.poolRadius * 0.85, 0.03, z * FX.poolRadius * 0.85)
+  }
+  const base = tentacle.base
+  const sinceCatch = t - plan.from - plan.shoot
+  const taut = smooth(sinceCatch / 0.3)
+  const growth = easeOut((t - plan.from) / plan.shoot)
+  // The path: a curve from the rim up and over to the bone, flatter once it pulls; the one from behind goes over
+  // the bone and comes down on it.
+  const lift = plan.arch * (1 - 0.5 * taut)
+  const out = Math.sqrt(base.x * base.x + base.z * base.z) || 1
+  const swell = 0.35 * (1 - taut)
+  const control = plan.behind
+    ? Vector3.create(target.x + (base.x / out) * 0.55, target.y + lift, target.z + (base.z / out) * 0.55)
+    : Vector3.create((base.x + target.x) / 2 + (base.x / out) * swell, (base.y + target.y) / 2 + lift, (base.z + target.z) / 2 + (base.z / out) * swell)
+  // Across the path, to writhe along.
+  const along = Vector3.subtract(target, base)
+  const side = Vector3.normalize(Vector3.create(-along.z, 0, along.x))
+  const writhe = 0.07 * (1 - 0.65 * taut)
+  const pointAt = (u: number): Vector3 => {
+    const a = 1 - u
+    const wave = writhe * Math.sin(t * 9 + tentacle.phase + u * 7) * Math.sin(Math.PI * u)
+    return Vector3.create(
+      a * a * base.x + 2 * a * u * control.x + u * u * target.x + side.x * wave,
+      a * a * base.y + 2 * a * u * control.y + u * u * target.y,
+      a * a * base.z + 2 * a * u * control.z + u * u * target.z + side.z * wave
+    )
+  }
+  // The swell that runs up it once it holds, and the thickening as everything joins.
+  const rate = FX.grip.swellFrom + (FX.grip.swellTo - FX.grip.swellFrom) * clamp01(t / FX.revealAt)
+  const front = sinceCatch > 0 ? ((sinceCatch * rate) % 1.3) - 0.15 : -1
+  const join = 1 + FX.grip.joinGrow * 0.7 * smooth((t - FX.grip.joinFrom) / (FX.revealAt - FX.grip.joinFrom))
+  const widthAt = (u: number): number => {
+    const bulge = front >= -0.15 ? 0.7 * Math.exp(-Math.pow((u - front) / 0.09, 2)) : 0
+    return (plan.thick + (plan.thin - plan.thick) * u) * (1 + bulge) * join
+  }
+  placeChain(tentacle.segments, pointAt, growth, widthAt)
 }
 
 function emitter(parent: Entity, position: Vector3, rotation: Quaternion | null, settings: Parameters<typeof ParticleSystem.create>[1]): Entity {
@@ -363,8 +510,8 @@ function clearVisuals(current: Play): void {
   if (current.cleared || !parts) return
   current.cleared = true
   removeEmitters(current)
-  for (const entity of [parts.flash, parts.burstFlash, parts.wave, parts.burstWave, parts.pool, parts.rim, parts.cocoon]) hide(entity)
-  for (const tentacle of [...parts.wraps, ...parts.cages]) for (const entity of tentacle.segments) hide(entity)
+  removeGrip(current)
+  for (const entity of [parts.flash, parts.burstFlash, parts.wave, parts.burstWave, parts.pool, parts.rim]) hide(entity)
   LightSource.getMutable(parts.light).active = false
 }
 
@@ -382,16 +529,20 @@ function start(host: string): void {
     startedAt: Date.now(),
     origin: pose.position,
     facing: pose.forward,
-    stage: 0,
     revealed: false,
     cleared: false,
-    emitters: { impact: impactSparks(built.root), motes: null, burst: [] }
+    emitters: { impact: impactSparks(built.root), motes: null, burst: [] },
+    grip: null
   }
+  const avatarId = hostAvatarId(host)
+  if (avatarId) play.grip = buildGrip(avatarId, built.root)
+  else console.log(`[CLIENT] possession: no avatar found for ${host}, no grip`)
   Transform.getMutable(built.root).position = pose.position
   const light = LightSource.getMutable(built.light)
   light.active = true
   light.intensity = FX.light.burst * 0.5
-  playSfx(SFX.hurt, 0.9)
+  // The possession's own sound, on this scene's clock (it played at the rush's start until 30 Nov, seconds before).
+  playSfx(SFX.switch, 0.9, 3400)
   console.log(`[CLIENT] possession of ${host} starts`)
 }
 
@@ -466,12 +617,17 @@ function poolRadiusAt(t: number): number {
   return full * (1 - smooth((t - FX.revealAt) / 0.5))
 }
 
+// The light under the host: the impact's flash, then a heart beating faster and faster up to the reveal, then the
+// burst dying away.
 function lightAt(t: number): number {
   let intensity = 0
   if (t < FX.flashSeconds) intensity = FX.light.burst * 0.5 * (1 - t / FX.flashSeconds)
-  if (t >= FX.wrapFrom && t < FX.revealAt) {
-    const flicker = 0.85 + 0.15 * Math.sin(t * 23) * Math.sin(t * 7)
-    intensity = Math.max(intensity, FX.light.intensity * (0.15 + 0.85 * smooth((t - FX.wrapFrom) / (FX.revealAt - FX.wrapFrom))) * flicker)
+  if (t >= FX.motesFrom && t < FX.revealAt) {
+    const u = (t - FX.motesFrom) / (FX.revealAt - FX.motesFrom)
+    // The beat's phase, its rate rising from heart.from to heart.to beats a second.
+    const beats = FX.heart.from * (t - FX.motesFrom) + ((FX.heart.to - FX.heart.from) * (t - FX.motesFrom) * u) / 2
+    const beat = Math.pow(Math.max(0, Math.sin(beats * Math.PI * 2)), 4)
+    intensity = Math.max(intensity, FX.light.intensity * (0.15 + 0.85 * smooth(u)) * (0.3 + 0.7 * beat))
   }
   if (t >= FX.revealAt) intensity = FX.light.burst * Math.max(0, 1 - (t - FX.revealAt) / 0.6)
   return intensity
@@ -515,45 +671,26 @@ export function possessionFxSystem(): void {
   const light = LightSource.getMutable(parts.light)
   light.intensity = lightAt(t)
 
-  if (t >= FX.wrapFrom && current.emitters.motes === null && t < FX.cocoonFrom) {
+  if (t >= FX.motesFrom && current.emitters.motes === null && t < FX.grip.joinFrom) {
     current.emitters.motes = risingMotes(parts.root)
   }
-  if (current.emitters.motes !== null && t >= FX.cocoonFrom + 0.1) {
+  if (current.emitters.motes !== null && t >= FX.grip.joinFrom + 0.1) {
     const motes = ParticleSystem.getMutableOrNull(current.emitters.motes)
     if (motes) motes.active = false
   }
 
-  if (!current.revealed && t < FX.revealAt) {
-    // The spiral grows, then tightens around the body.
-    const wrapEnd = FX.wrapFrom + FX.wrapSeconds
-    const growth = smooth((t - FX.wrapFrom) / FX.wrapSeconds)
-    const radius = FX.wrapRadius + (FX.wrapTightRadius - FX.wrapRadius) * smooth((t - wrapEnd) / (FX.revealAt - wrapEnd))
-    for (const tentacle of parts.wraps) {
-      placeChain(tentacle, (u) => wrapPoint(tentacle, u, radius, t), growth, FX.wrapThickness.base, FX.wrapThickness.tip)
-    }
-    // The cage rises from the pool's edge, then closes over the head.
-    const cageGrowth = smooth((t - FX.cageFrom) / FX.cageSeconds)
-    const closeFrom = FX.cageFrom + FX.cageSeconds * 0.55
-    const close = smooth((t - closeFrom) / (FX.cocoonFrom + 0.1 - closeFrom))
-    const edge = Math.max(FX.poolRadius, poolRadius)
-    for (const tentacle of parts.cages) {
-      placeChain(tentacle, (u) => cagePoint(tentacle, u, edge, close, t), cageGrowth, FX.cageThickness.base, FX.cageThickness.tip)
-    }
-    // The cocoon swallows the host, beating.
-    const k = (t - FX.cocoonFrom) / FX.cocoonSeconds
-    if (k > 0) {
-      const beat = 1 + 0.05 * Math.sin(t * 30)
-      const size = easeOut(k) * beat
-      const transform = Transform.getMutable(parts.cocoon)
-      transform.position = Vector3.create(0, (FX.cocoonSize.height / 2) * size, 0)
-      transform.scale = Vector3.create(FX.cocoonSize.width * size, FX.cocoonSize.height * size, FX.cocoonSize.width * size)
+  if (!current.revealed && t < FX.revealAt && current.grip) {
+    // The tentacles catch the host and hold, and the matter takes the head.
+    for (const tentacle of current.grip.tentacles) placeTentacle(current, tentacle, t)
+    for (const clot of current.grip.clots) {
+      const size = clotScale(clot, t)
+      Transform.getMutable(clot.entity).scale = Vector3.create(size, size, size)
     }
   }
 
   if (!current.revealed && t >= FX.revealAt) {
     current.revealed = true
-    hide(parts.cocoon)
-    for (const tentacle of [...parts.wraps, ...parts.cages]) for (const entity of tentacle.segments) hide(entity)
+    removeGrip(current)
     if (current.emitters.motes !== null) {
       engine.removeEntity(current.emitters.motes)
       current.emitters.motes = null

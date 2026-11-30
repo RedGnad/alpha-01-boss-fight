@@ -1,6 +1,6 @@
-import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
-import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { AttackKind, HIT_FEEL, HUD_STYLE, MIMIC_GAIT, PARASITE_SEAMS } from '../shared/config'
+import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, TextureMovementType, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
+import { AttackKind, HIT_FEEL, HUD_STYLE, MIMIC_GAIT, PARASITE_MATTER } from '../shared/config'
 
 // The alien mimic, made in code: a core and black segments (docs/state.md, page 2); its core a clump of spheres
 // round a glowing heart since 26 Nov (CLUMP below).
@@ -50,6 +50,9 @@ const BODY_MOVE = { blendInMs: 150, slamStrikeMs: 200, spinStrikeMs: 450, holdMs
 // wander along, and its own pace and phase.
 type ShellSphere = { entity: Entity; index: number; dir: Vector3; acrossA: Vector3; acrossB: Vector3; at: number; period: number; hold: number; phase: number }
 
+// A spike of the body's matter (PARASITE_MATTER.spikes): a cone hung in the clump, its way out and its own phase.
+type Spike = { entity: Entity; dir: Vector3; phase: number }
+
 export type MimicVisual = {
   root: Entity
   // The body's middle: `clump` carries its place, pulse and slow turn; `core` is the sphere in it that takes the
@@ -59,6 +62,11 @@ export type MimicVisual = {
   core: Entity
   shell: ShellSphere[]
   buds: { entity: Entity; follow: Entity; offset: Vector3 }[]
+  // The matter's spikes on a rich body, how far they are thrown out by a move (0 to 1.25) and how limp they hang
+  // (1, or less when stunned), both eased.
+  spikes: Spike[]
+  surge: number
+  limp: number
   rich: boolean
   heart: number
   segments: Segment[]
@@ -96,14 +104,44 @@ export type MimicVisual = {
 // How the body moves this frame: speed in metres a second, direction in the body's own frame (x right, z forward).
 export type Motion = { speed: number; dirX: number; dirZ: number }
 
-// Every sphere is turned its own way, by its rank in the scene's making and not by the seeded generator (the
-// clump's shape depends on its draws): a texture on the spheres (PARASITE_SEAMS) then lines up on no two of them.
-let sphereRank = 0
+// The rich body's matter (PARASITE_MATTER.flow): black, with a faint sheen and its relief that slide over it.
+const FLOWING = {
+  texture: Material.Texture.Common({ src: PARASITE_MATTER.flow.texture, wrapMode: TextureWrapMode.TWM_REPEAT }),
+  bumpTexture: Material.Texture.Common({ src: PARASITE_MATTER.flow.relief, wrapMode: TextureWrapMode.TWM_REPEAT }),
+  albedoColor: Color4.White(),
+  metallic: PARASITE_MATTER.flow.metallic,
+  roughness: PARASITE_MATTER.flow.roughness
+}
+function matterOf(visual: { rich: boolean }) {
+  return visual.rich ? FLOWING : BLACK
+}
+// A part of the rich body in its matter, its surface sliding its own way (docs: animations-tweens, texture move).
+function dress(entity: Entity, n: number): void {
+  Material.setPbrMaterial(entity, FLOWING)
+  const angle = n * 2.4
+  Tween.setTextureMoveContinuous(entity, Vector2.create(Math.cos(angle), Math.sin(angle)), PARASITE_MATTER.flow.speed, TextureMovementType.TMT_OFFSET)
+}
+// The spikes: cones spread evenly round the clump's middle, at no size until the first frame.
+function addSpikes(clump: Entity, from: number): Spike[] {
+  const spikes: Spike[] = []
+  const count = PARASITE_MATTER.spikes.count
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * (i + 0.5)) / count
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    const a = i * 2.399963
+    const dir = Vector3.create(Math.cos(a) * r, y, Math.sin(a) * r)
+    const entity = engine.addEntity()
+    Transform.create(entity, { parent: clump, rotation: Quaternion.fromToRotation(Vector3.Up(), dir), scale: Vector3.Zero() })
+    MeshRenderer.setCylinder(entity, 0.5, 0)
+    dress(entity, from + i)
+    spikes.push({ entity, dir, phase: (i * 0.618) % 1 })
+  }
+  return spikes
+}
+
 function addSphere(parent: Entity, size: number): Entity {
   const entity = engine.addEntity()
-  sphereRank++
-  const turned = Quaternion.fromEulerDegrees((sphereRank * 73) % 360, (sphereRank * 131) % 360, (sphereRank * 197) % 360)
-  Transform.create(entity, { parent, scale: Vector3.create(size, size, size), rotation: turned })
+  Transform.create(entity, { parent, scale: Vector3.create(size, size, size) })
   MeshRenderer.setSphere(entity)
   Material.setPbrMaterial(entity, BLACK)
   return entity
@@ -238,12 +276,22 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
       if (index === 0) bud(entity, size)
     }
   }
-  const visual: MimicVisual = {
+  // The rich body's matter: the sliding surface on every sphere, and the spikes round the clump.
+  let spikes: Spike[] = []
+  if (rich) {
+    let n = 0
+    for (const part of [...segments, ...shell, ...buds]) dress(part.entity, n++)
+    spikes = addSpikes(clump, n)
+  }
+  return {
     root,
     clump,
     core,
     shell,
     buds,
+    spikes,
+    surge: 0,
+    limp: 1,
     rich,
     heart,
     segments,
@@ -268,8 +316,6 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
     joltZ: 0,
     freezeUntil: 0
   }
-  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
-  return visual
 }
 
 // A move telegraphed now: the wind-up runs until the impact `windupMs` later, the strike `strikeMs` (a dash: its
@@ -391,6 +437,7 @@ export function destroyMimicVisual(visual: MimicVisual): void {
   for (const segment of visual.segments) engine.removeEntity(segment.entity)
   for (const sphere of visual.shell) engine.removeEntity(sphere.entity)
   for (const bud of visual.buds) engine.removeEntity(bud.entity)
+  for (const spike of visual.spikes) engine.removeEntity(spike.entity)
   engine.removeEntity(visual.core)
   engine.removeEntity(visual.clump)
   engine.removeEntity(visual.root)
@@ -415,53 +462,17 @@ function glow(t: number, intensity: number) {
   return { albedoColor: Color4.create(c.r * 0.6, c.g * 0.6, c.b * 0.6, 1), emissiveColor: Color3.create(c.r, c.g, c.b), emissiveIntensity: intensity, metallic: 0.2, roughness: 0.3 }
 }
 
-// The seams of the core's energy over the black matter (PARASITE_SEAMS), in a colour and at a strength.
-const SEAM_TEXTURE = Material.Texture.Common({ src: PARASITE_SEAMS.texture })
-function seamed(color: { r: number; g: number; b: number }, intensity: number) {
-  return {
-    albedoColor: Color4.create(0.02, 0.02, 0.025, 1),
-    metallic: 0.2,
-    roughness: 0.5,
-    emissiveTexture: SEAM_TEXTURE,
-    emissiveColor: Color3.create(color.r, color.g, color.b),
-    emissiveIntensity: intensity
-  }
-}
-
-// The matter of a part of the body in the visual's present pose: black, or seamed in the pose's colour.
-function matter(visual: MimicVisual, limb: boolean) {
-  const at = PARASITE_SEAMS
-  if (at.mode === 'none' || !visual.rich || (limb && at.mode === 'core')) return BLACK
-  if (visual.look === 'windup') return seamed(at.windup, at.windupIntensity)
-  if (visual.look === 'strike') return seamed(at.strike, at.strikeIntensity)
-  if (visual.look === 'stunned') return seamed(at.stunned, at.stunnedIntensity)
-  return seamed(visual.enraged ? at.rage : at.rest, at.intensity)
-}
-
-// Every sphere of the body in its matter, outside the rush's glow; in the berserk the limbs keep their embers.
-function paintBody(visual: MimicVisual): void {
-  if (visual.alpha > 0 || visual.rushing) return
-  const limb = matter(visual, true)
-  const body = matter(visual, false)
-  for (const segment of visual.segments) {
-    const count = segment.group === 'leg' ? LEG_SEGMENTS : TENTACLE_SEGMENTS
-    Material.setPbrMaterial(segment.entity, visual.enraged ? ember(segment.index / Math.max(1, count - 1)) : limb)
-  }
-  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, visual.enraged ? ember(0.45) : body)
-  for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, body)
-}
-
 export function setRushing(visual: MimicVisual, on: boolean): void {
   if (visual.rushing === on) return
   visual.rushing = on
   for (const segment of visual.segments) {
     const count = segment.group === 'leg' ? LEG_SEGMENTS : TENTACLE_SEGMENTS
-    Material.setPbrMaterial(segment.entity, on ? glow(segment.index / Math.max(1, count - 1), 2.5) : BLACK)
+    Material.setPbrMaterial(segment.entity, on ? glow(segment.index / Math.max(1, count - 1), 2.5) : matterOf(visual))
   }
-  for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, on ? glow(0.1, 3) : BLACK)
-  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? glow(0.2, 2.5) : BLACK)
+  for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, on ? glow(0.1, 3) : matterOf(visual))
+  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? glow(0.2, 2.5) : matterOf(visual))
+  for (const spike of visual.spikes) Material.setPbrMaterial(spike.entity, on ? glow(0.15, 3) : matterOf(visual))
   Material.setPbrMaterial(visual.core, on ? glow(0, 5) : visual.rich ? heartGlow() : BLACK)
-  if (!on && PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 // The berserk (founder, 28 Nov: it must show on the boss, not only in the HUD's text): black at the body, each limb
@@ -485,11 +496,10 @@ export function setEnraged(visual: MimicVisual, on: boolean): void {
   if (visual.alpha > 0 || visual.rushing) return
   for (const segment of visual.segments) {
     const count = segment.group === 'leg' ? LEG_SEGMENTS : TENTACLE_SEGMENTS
-    Material.setPbrMaterial(segment.entity, on ? ember(segment.index / Math.max(1, count - 1)) : BLACK)
+    Material.setPbrMaterial(segment.entity, on ? ember(segment.index / Math.max(1, count - 1)) : matterOf(visual))
   }
-  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? ember(0.45) : BLACK)
+  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? ember(0.45) : matterOf(visual))
   applyPoseMaterial(visual)
-  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 // The boss sees its own body see-through, so the bigger possessed mimic does not block its view.
@@ -531,7 +541,6 @@ export function setPose(visual: MimicVisual, pose: Pose): void {
   if (visual.look === pose) return
   visual.look = pose
   applyPoseMaterial(visual)
-  if (PARASITE_SEAMS.mode !== 'none') paintBody(visual)
 }
 
 function applyPoseMaterial(visual: MimicVisual): void {
@@ -631,7 +640,17 @@ function legPoint(hip: Vector3, foot: { x: number; y: number; z: number; outX: n
 // the motion.
 // Returns how many feet were set down this frame (the mimic's steps are heard: sounds.ts, MIMIC_STEP).
 // `facing`: the body's world rotation, to turn a move's world direction into the body's frame.
-export function animateMimicVisual(visual: MimicVisual, dt: number, speed = 1, motion: Motion | null = null, facing: Quaternion | null = null): number {
+// `place`: where the body stands in the base, for its spikes to bristle toward the player who looks; `own`: the body
+// is the local player's own (the boss), whose spikes stay short.
+export function animateMimicVisual(
+  visual: MimicVisual,
+  dt: number,
+  speed = 1,
+  motion: Motion | null = null,
+  facing: Quaternion | null = null,
+  place: { x: number; z: number } | null = null,
+  own = false
+): number {
   if (visual.flashUntil > 0 && Date.now() >= visual.flashUntil) {
     visual.flashUntil = 0
     applyPoseMaterial(visual)
@@ -767,6 +786,39 @@ export function animateMimicVisual(visual: MimicVisual, dt: number, speed = 1, m
   const squash = kick * HIT_FEEL.squash
   core.scale = Vector3.create(1.15 * pulse * (1 + squash), 1.0 * pulse * (1 - squash), 1.15 * pulse * (1 + squash))
   core.rotation = Quaternion.fromEulerDegrees(0, elapsed * (visual.rich ? CLUMP.turn : 20), 0)
+  if (visual.spikes.length > 0) {
+    const at = PARASITE_MATTER.spikes
+    // The magnet: the way to the player from the body, in the clump's own frame (the body turns, the clump too).
+    let magnet: Vector3 | null = null
+    let pull = 0
+    const player = place && !own ? Transform.getOrNull(engine.PlayerEntity) : null
+    if (place && player) {
+      const dx = player.position.x - place.x
+      const dz = player.position.z - place.z
+      const far = Math.sqrt(dx * dx + dz * dz)
+      if (far > 0.5) {
+        pull = Math.max(0, Math.min(1, (at.far - far) / (at.far - at.near)))
+        let way = Vector3.create(dx / far, 0, dz / far)
+        if (facing) way = Vector3.rotate(way, Quaternion.create(-facing.x, -facing.y, -facing.z, facing.w))
+        magnet = Vector3.rotate(way, Quaternion.create(-core.rotation.x, -core.rotation.y, -core.rotation.z, core.rotation.w))
+      }
+    }
+    visual.surge = approach(visual.surge, pose === 'windup' ? 1 : pose === 'strike' ? 1.25 : 0, dt * (pose === 'strike' ? 20 : 7))
+    visual.limp = approach(visual.limp, pose === 'stunned' ? at.limp : 1, dt * 5)
+    const rage = visual.enraged ? at.rage : 1
+    const part = own ? at.own : 1
+    for (const spike of visual.spikes) {
+      const facingIt = magnet ? Math.max(0, Vector3.dot(spike.dir, magnet)) : 0
+      const beat = 0.75 + 0.25 * Math.sin(elapsed * 9 * rage + spike.phase * 6.283)
+      const idle = at.ripple * (0.5 + 0.5 * Math.sin(elapsed * 2.3 + spike.phase * 10.7))
+      const reach = at.reach * Math.max(pull * facingIt * facingIt, visual.surge * at.surge) * beat
+      const length = ((at.rest * rage + idle) * visual.limp + reach) * part
+      const width = at.width * (1 - 0.3 * Math.min(1, facingIt * pull + visual.surge))
+      const transform = Transform.getMutable(spike.entity)
+      transform.position = Vector3.scale(spike.dir, at.root + length / 2)
+      transform.scale = Vector3.create(width, length, width)
+    }
+  }
   return footfalls
 }
 

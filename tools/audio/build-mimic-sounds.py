@@ -465,6 +465,81 @@ DESIGNS.update({
     ]),
 })
 
+# Eighth round (founder, 30 Nov, his review of every sound by ear). The stun, a real stun baton's first second: "un
+# peu hasardeux, on dirait un bruit organique"; three versions with nothing under 300 Hz, where the buzz growled: a
+# clean electric discharge and the Parasite's body ringing short (A), a longer shock on a high metal knock (B), two
+# discharges over a struck plate (C). The Parasite's entrance, the hydraulic hoist the turrets rise on: "on dirait un
+# elevator mécanique... un peu off"; two versions in its own matter: the reactor's plate groaning under a low bowed
+# swell, its top breaking, a boom as it stands (A); heavy steel tearing under a rising bowed shimmer, then a blow (B).
+DESIGNS.update({
+    'stun_A': (0.9, [
+        layer('136542', gain=1.0, fx='highpass=f=300'),
+        layer('271370', dur=LASTS(0.75, 1.7), pitch=1.7, gain=0.45, delay=0.03, fx='highpass=f=500,afade=t=out:st=0.25:d=0.5'),
+    ]),
+    'stun_B': (0.9, [
+        layer('160421', dur=0.85, gain=1.0, fx='highpass=f=400,afade=t=out:st=0.55:d=0.3'),
+        layer('209771', pitch=1.5, gain=0.5, fx='highpass=f=300'),
+    ]),
+    'stun_C': (0.9, [
+        layer('341666', dur=0.9, gain=0.9, fx='highpass=f=600,afade=t=out:st=0.5:d=0.4'),
+        layer('136542', pitch=0.8, gain=0.8, fx='highpass=f=300'),
+        layer('370298', dur=LASTS(0.8, 1.3), pitch=1.3, gain=0.45, fx='highpass=f=400,afade=t=out:st=0.3:d=0.5'),
+    ]),
+    'entrance_A': (2.6, [
+        layer('353197', pitch=0.5, gain=1.0, fx='lowpass=f=2500'),
+        layer('215571', start=2.0, dur=LASTS(2.4, 0.6), pitch=0.6, fx='afreqshift=shift=-20,afade=t=in:d=0.8', gain=0.9),
+        layer('221528', pitch=0.75, gain=0.5, delay=0.9, fx='highpass=f=400'),
+        layer('209772', pitch=0.55, gain=0.9, delay=1.9),
+    ]),
+    'entrance_B': (2.6, [
+        layer('167917', pitch=0.6, gain=1.0),
+        layer('94562', dur=LASTS(2.2, 0.7), pitch=0.7, rev=True, gain=0.8, fx='highpass=f=150'),
+        layer('530486', pitch=0.6, gain=0.9, delay=2.0),
+    ]),
+})
+
+# Ninth round (founder, 30 Nov, of the possession's sound: "peu dramatique et assez générique", and of its scene: on
+# the host's own skeleton now, possession-fx.ts). On that scene's clock, from the contact: the blow and a discharge;
+# a metal knock for each bone the matter seizes, each higher than the last, from the feet at 0.2 s to the head at
+# 2.26 s; a heart under it, a low thump at each beat of the scene's light, from 1.6 to 6 beats a second; a bowed
+# cymbal rising from 1 s; a crackle as the clots join. It stops at the reveal (2.6 s), where the slam lands.
+DESIGNS.update({
+    'possession_C': (2.8, [
+        layer('209772', pitch=0.7, gain=1.0),
+        layer('136542', gain=0.6, fx='highpass=f=400'),
+        layer('209771', dur=LASTS(0.11, 0.9), pitch=0.9, gain=0.38, delay=0.2, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 0.97), pitch=0.97, gain=0.39, delay=0.27, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.03), pitch=1.03, gain=0.41, delay=0.42, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.1), pitch=1.1, gain=0.42, delay=0.47, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.17), pitch=1.17, gain=0.44, delay=0.66, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.23), pitch=1.23, gain=0.45, delay=0.71, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.3), pitch=1.3, gain=0.46, delay=0.92, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.37), pitch=1.37, gain=0.48, delay=1.04, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.43), pitch=1.43, gain=0.49, delay=1.16, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.5), pitch=1.5, gain=0.51, delay=1.28, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.57), pitch=1.57, gain=0.52, delay=1.4, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.63), pitch=1.63, gain=0.53, delay=1.52, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.7), pitch=1.7, gain=0.55, delay=1.68, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.77), pitch=1.77, gain=0.56, delay=1.84, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.83), pitch=1.83, gain=0.57, delay=1.98, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.9), pitch=1.9, gain=0.59, delay=2.08, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 1.97), pitch=1.97, gain=0.6, delay=2.14, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 2.03), pitch=2.03, gain=0.62, delay=2.2, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        layer('209771', dur=LASTS(0.11, 2.1), pitch=2.1, gain=0.63, delay=2.26, fx='highpass=f=350,afade=t=out:st=0.04:d=0.07'),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.45, delay=0.444),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.51, delay=0.882),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.57, delay=1.212),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.64, delay=1.488),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.7, delay=1.732),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.76, delay=1.952),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.82, delay=2.154),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.89, delay=2.342),
+        synth(SUB(0.14, 72, 34, 9), 0.14, gain=0.95, delay=2.518),
+        layer('333064', start=8.0, dur=LASTS(1.6, 1.0), rev=True, gain=0.85, delay=1.0, fx='highpass=f=200,afade=t=in:d=1.2'),
+        layer('341666', dur=0.4, gain=0.5, delay=2.22, fx='highpass=f=1200'),
+    ]),
+})
+
 # Earth's transmissions (founder, 28 Nov: the briefing's lines played the interface's click, the consoles' sound): a
 # radio channel opening, from real recordings of walkie-talkies (fetch-radio-sources.py): the key's click, a short
 # burst of static, then the channel's static dying away, all three held in a voice channel's band. No tone: a first
@@ -484,7 +559,7 @@ DESIGNS.update({
 # Medic's pistol A, the rifle B; the wind-up D and the hurt C replace the voice-like ones, see the fifth round).
 CHOSEN = {
     'windup_D': 'mimic-windup', 'slam_A': 'mimic-slam', 'spin_A': 'mimic-spin', 'dash_B': 'mimic-dash',
-    'struck_A': 'mimic-contact', 'possession_B': 'possession', 'hurt_C': 'hurt', 'bite_B': 'minion-bite',
+    'struck_A': 'mimic-contact', 'possession_C': 'possession', 'hurt_C': 'hurt', 'bite_B': 'minion-bite',
     'baton_A': 'baton-swing', 'hit_melee_C': 'baton-hit', 'summon_A': 'mimic-summon', 'airlock_D': 'door', 'capsule_A': 'capsule-door', 'purge_A': 'purge-blast', 'landing_A': 'landing', 'death_A': 'mimic-death', 'berserk_A': 'mimic-berserk',
 }
 # A recording used as it is, trimmed, faded and normalised: the small mimic's death.

@@ -58,10 +58,11 @@ f -ss 22 -t 2 -i "$FS/130883.mp3" -ss 2 -t 20 -i "$FS/130883.mp3" -filter_comple
   "${ENC[@]}" "$OUT/ship-hum.ogg"
 
 # The bridge's force field over the reactor, looped (founder, 23 Nov: "un champ de force animé et électrique"): the ship
-# drone sped up x1.5 into a tighter electric hum, its seam crossfaded as above, and the stun baton's real crackles
-# dropped in four times at three pitches, clear of the loop's ends. 4 s.
-f -ss 10 -t 1.5 -i "$FS/130883.mp3" -ss 4 -t 6 -i "$FS/130883.mp3" -ss 0 -t 0.29 -i "$FS/669051.mp3" -ss 1.93 -t 0.26 -i "$FS/669051.mp3" -filter_complex \
-  "[0:a]aresample=48000[tail];[1:a]aresample=48000[head];[tail][head]acrossfade=d=1.5:c1=tri:c2=tri,asetrate=48000*1.5,aresample=48000,highpass=f=90[hum];[2:a]aresample=48000,asplit=3[c1][c2][c3];[c1]adelay=delays=300:all=1,volume=0.9[d1];[c2]asetrate=48000*1.2,aresample=48000,adelay=delays=1700:all=1,volume=0.7[d2];[c3]asetrate=48000*0.85,aresample=48000,adelay=delays=3000:all=1,volume=0.8[d3];[3:a]aresample=48000,adelay=delays=2350:all=1,volume=0.7[d4];[hum][d1][d2][d3][d4]amix=inputs=5:duration=first:normalize=0" \
+# drone sped up x1.5 into a tighter electric hum, its seam crossfaded as above. 4 s. The stun baton's crackles that
+# were dropped into it four times are gone since 30 Nov (founder, by ear: "le son en fond est bien mais le son à
+# boucle est organique... on dirait le grognement d'un monstre").
+f -ss 10 -t 1.5 -i "$FS/130883.mp3" -ss 4 -t 6 -i "$FS/130883.mp3" -filter_complex \
+  "[0:a]aresample=48000[tail];[1:a]aresample=48000[head];[tail][head]acrossfade=d=1.5:c1=tri:c2=tri,asetrate=48000*1.5,aresample=48000,highpass=f=90" \
   "${ENC[@]}" "$OUT/field.ogg"
 
 # Music, stereo, levelled together (the game plays them at 0.35 and loops them, src/client/sounds.ts). The hunt's and
@@ -78,7 +79,8 @@ music() { # <source> <end seconds> <out name>
 music inevitable.mp3 192 music-lobby
 music tactical-pursuit.mp3 127 music-hunt
 music curse-of-the-moon.wav 213.5 music-final
-music endgame.wav 90.5 music-last-hero
+# (The last hero's music, cynicmusic's "Epic Endgame Cinematic", is gone since 30 Nov: founder, "on garde notre musique
+# de la finale dans chaque cas".)
 # The end of a match, won or lost, one music (founder, 24 Nov, the listening page's fifth round: "2A pour victoire et
 # défaite"): Vitalezzz's "Claimed by the Void", its first 28 s, faded out over the last 4 (the end lasts 25 s).
 f -t 28 -i "$MU/claimed-by-the-void.mp3" -af "afade=t=out:st=24:d=4,$MLOUD" "${M[@]}" "$OUT/music-end.ogg"

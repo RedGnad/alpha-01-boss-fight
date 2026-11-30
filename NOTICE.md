@@ -60,7 +60,7 @@ music (OpenGameArt) by `tools/audio/build-sounds.sh`. CC0 1.0 (https://creativec
 requires no credit; with thanks to the authors, each listed with its source page and processing in
 `docs/audio-sources.md`: chungus43A, Bratok999, Deganoth, Logicogonist, ms107, insanity54, GnoteSoundz, Kinoton,
 suntemple, bassmosphere, vestibule-door, chainsaw_dinner_party, hiddenpersuader and Karma-Ron (Freesound); qubodup,
-Vitalezzz, cynicmusic and RandomMind (OpenGameArt). They replace the Decentraland audio catalog placeholders used until
+Vitalezzz and RandomMind (OpenGameArt). They replace the Decentraland audio catalog placeholders used until
 22 Nov.
 
 The mimic's and the combat's sounds (`mimic-*.ogg`, `hurt.ogg`, `minion-*.ogg`, `possession.ogg`, `baton-swing.ogg`,

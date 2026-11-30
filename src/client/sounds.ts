@@ -29,7 +29,6 @@ const MUSIC = {
   lobby: { clip: 'assets/sounds/game/music-lobby.ogg' },
   fight: { clip: 'assets/sounds/game/music-hunt.ogg' },
   final: { clip: 'assets/sounds/game/music-final.ogg' },
-  lastHero: { clip: 'assets/sounds/game/music-last-hero.ogg' },
   // The end of a match, won or lost (founder, 24 Nov: "2A pour victoire et défaite"): Vitalezzz's "Claimed by the Void".
   end: { clip: 'assets/sounds/game/music-end.ogg' }
 }
@@ -240,10 +239,12 @@ function musicSystem(now: number): void {
   }
 }
 
-function musicFor(phase: number, lastHero: string): { clip: string } | null {
+// The final keeps its own music to its end (founder, 30 Nov: "on garde notre musique de la finale dans chaque cas";
+// a last hero's duel had its own until then, heard only with two players or more).
+function musicFor(phase: number): { clip: string } | null {
   if (phase === Phase.Lobby || phase === Phase.ClassChoice) return MUSIC.lobby
   if (phase === Phase.Entrance || phase === Phase.Hunt) return MUSIC.fight
-  if (phase === Phase.Switch || phase === Phase.Final) return lastHero ? MUSIC.lastHero : MUSIC.final
+  if (phase === Phase.Switch || phase === Phase.Final) return MUSIC.final
   if (phase === Phase.End) return MUSIC.end
   return null
 }
@@ -336,7 +337,7 @@ export function soundSystem(): void {
 
   const match = getMatchState()
   const phase = match ? match.phase : Phase.Lobby
-  setMusic(musicFor(phase, match ? match.lastHero : ''))
+  setMusic(musicFor(phase))
   musicSystem(now)
 
   if (phase !== lastPhase) {
@@ -349,7 +350,6 @@ export function soundSystem(): void {
       strikes.set(-2, { at: now + (ENTRANCE_SHOT.roarAt - 0.85) * 1000, clip: SFX.windup, x: NaN, z: NaN })
       strikes.set(-3, { at: now + ENTRANCE_SHOT.roarAt * 1000, clip: SFX.slam, x: NaN, z: NaN })
     }
-    if (phase === Phase.Switch) playSfx(SFX.switch, 0.7, 3000)
     if (phase === Phase.Lobby) consolesDone.clear()
     lastPhase = phase
   }

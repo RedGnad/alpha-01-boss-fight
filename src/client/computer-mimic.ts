@@ -183,5 +183,6 @@ export function computerMimicSystem(dt: number): void {
   setRushing(shown.body, mimic.state.rushing)
   // Out of breath: the body slows down, the cue that it can be outrun.
   const pace = mimic.state.rushing ? 2.6 : mimic.state.tired ? 0.5 : mimic.state.huntMode === HuntMode.Chase ? 1.6 : 1
-  if (animateMimicVisual(shown.body, dt, pace, motion, transform.rotation) > 0) playMimicStep(Transform.get(shown.display).position)
+  const place = Transform.get(shown.display).position
+  if (animateMimicVisual(shown.body, dt, pace, motion, transform.rotation, place) > 0) playMimicStep(place)
 }
