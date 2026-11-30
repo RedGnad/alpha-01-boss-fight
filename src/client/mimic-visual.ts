@@ -496,7 +496,8 @@ function translucent(alpha: number) {
     albedoColor: Color4.create(0.02, 0.02, 0.025, alpha),
     transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
     metallic: 0.3,
-    roughness: 0.35
+    roughness: 0.35,
+    castShadows: false
   }
 }
 
@@ -555,13 +556,24 @@ export function setEnraged(visual: MimicVisual, on: boolean): void {
   applyPoseMaterial(visual)
 }
 
-// The boss sees its own body see-through, so the bigger possessed mimic does not block its view.
+// The whole body see-through, or solid again (0): the player-boss's own, when its camera is pressed against it (mimic.ts).
 export function setTranslucent(visual: MimicVisual, alpha: number): void {
+  if (visual.alpha === alpha) return
   visual.alpha = alpha
-  for (const segment of visual.segments) Material.setPbrMaterial(segment.entity, translucent(alpha))
-  for (const sphere of visual.shell) Material.setPbrMaterial(sphere.entity, translucent(alpha))
-  for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, translucent(alpha))
-  Material.setPbrMaterial(visual.core, translucent(alpha))
+  const parts = [...visual.segments, ...visual.shell, ...visual.buds, ...visual.spikes].map((part) => part.entity)
+  if (alpha > 0) {
+    for (const entity of [...parts, visual.core]) Material.setPbrMaterial(entity, translucent(alpha))
+    return
+  }
+  for (const entity of parts) Material.setPbrMaterial(entity, matterOf(visual))
+  if (visual.enraged) {
+    for (const segment of visual.segments) {
+      const count = segment.group === 'leg' ? LEG_SEGMENTS : TENTACLE_SEGMENTS
+      Material.setPbrMaterial(segment.entity, ember(segment.index / Math.max(1, count - 1)))
+    }
+    for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, ember(0.45))
+  }
+  applyPoseMaterial(visual)
 }
 
 // A hit landed: the core flashes white for a moment, then the pose's colour comes back (animateMimicVisual).

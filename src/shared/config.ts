@@ -923,6 +923,10 @@ export const TRAP_FX = {
 // - the camera, where the scene steers it (the Shooter's and the boss's): each round kicks it up `shotKick` degrees
 //   (`heavyKick` for the charged shot, with `heavyShake`), settling at `kickRecover` per second; a shake is so many
 //   degrees dying out at `shakeRecover` per second: the boss's own blow, a blow landing near, a hit taken.
+// When the player-boss's own body goes see-through (src/client/mimic.ts, seeThrough): its camera, 5.6 m away in the open,
+// held by a wall closer than `enter` metres for `holdSeconds`; solid again past `leave`.
+export const BOSS_SEE_THROUGH = { enter: 2.2, leave: 2.9, holdSeconds: 0.2, alpha: 0.28 }
+
 // The guns' reticles (src/client/reticle-ui.tsx), in px of the HUD: `thick` strokes round a `dot`, over a dark rim of
 // `shade`; `gap` from the centre, `open` more as a round leaves, back in `openMs`; the rifle's close to `charged` while
 // the charged shot gathers.
