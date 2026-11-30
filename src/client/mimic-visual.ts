@@ -24,7 +24,8 @@ const BLACK = { albedoColor: Color4.create(0.02, 0.02, 0.025, 1), metallic: 0.3,
 
 export type Pose = 'idle' | 'windup' | 'strike' | 'recovery' | 'stunned'
 
-type Segment = { entity: Entity; group: 'leg' | 'tentacle'; branch: number; index: number; size: number }
+// `thorns`: on a rich body's tentacles, the cones that bristle from the sphere when a slam lays it on the deck.
+type Segment = { entity: Entity; group: 'leg' | 'tentacle'; branch: number; index: number; size: number; thorns?: Entity[] }
 
 // One of the body's own moves (founder, 24 Nov: "aucune attaque visuelle faite physiquement par le boss"): the
 // tentacles deliver the blow onto the red shape, in three beats (anticipation, action, follow-through: Thomas and
@@ -137,6 +138,33 @@ function addSpikes(clump: Entity, from: number): Spike[] {
     spikes.push({ entity, dir, phase: (i * 0.618) % 1 })
   }
   return spikes
+}
+
+// A tentacle sphere's thorns (PARASITE_MATTER.thorns): one up and four leaning out, at no size until a slam.
+const THORN_WAYS = [Vector3.create(0, 1, 0), Vector3.create(0.82, 0.57, 0), Vector3.create(-0.82, 0.57, 0), Vector3.create(0, 0.57, 0.82), Vector3.create(0, 0.57, -0.82)]
+function addThorns(sphere: Entity): Entity[] {
+  return THORN_WAYS.map((way) => {
+    const entity = engine.addEntity()
+    Transform.create(entity, { parent: sphere, rotation: Quaternion.fromToRotation(Vector3.Up(), way), scale: Vector3.Zero() })
+    MeshRenderer.setCylinder(entity, 0.5, 0)
+    Material.setPbrMaterial(entity, FLOWING)
+    return entity
+  })
+}
+// The thorns out by `prick` (0 in, 1 out), trembling.
+function setThorns(segment: Segment, prick: number, elapsed: number): void {
+  if (!segment.thorns) return
+  const at = PARASITE_MATTER.thorns
+  segment.thorns.forEach((entity, j) => {
+    const transform = Transform.getMutable(entity)
+    if (prick < 0.02) {
+      if (transform.scale.y !== 0) transform.scale = Vector3.Zero()
+      return
+    }
+    const length = at.length * prick * (0.8 + 0.2 * Math.sin(elapsed * 11 + j * 1.3 + segment.index))
+    transform.position = Vector3.scale(THORN_WAYS[j], at.root + length / 2)
+    transform.scale = Vector3.create(at.width, length, at.width)
+  })
 }
 
 function addSphere(parent: Entity, size: number): Entity {
@@ -282,6 +310,7 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
     let n = 0
     for (const part of [...segments, ...shell, ...buds]) dress(part.entity, n++)
     spikes = addSpikes(clump, n)
+    for (const segment of segments) if (segment.group === 'tentacle') segment.thorns = addThorns(segment.entity)
   }
   return {
     root,
@@ -374,7 +403,8 @@ function moveFrame(visual: MimicVisual, now: number, facing: Quaternion | null, 
 }
 
 // A tentacle segment's place in the move (body units) and its size before the limbs' thinning.
-function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number; y: number; z: number; size: number } {
+// `prick`: how far a slam has laid the sphere on the deck (0 to 1), for its thorns.
+function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number; y: number; z: number; size: number; prick?: number } {
   const b = segment.branch
   const i = segment.index
   const t = (i + 1) / TENTACLE_SEGMENTS
@@ -396,7 +426,7 @@ function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number
     const e = smoothstep(clamp01(f.s * 1.7 - k * 0.7))
     const arc = Math.sin(Math.PI * e) * (0.5 + 1.4 * k)
     const floorY = FLOOR + 0.15
-    return { x: colX + (lineX - colX) * e, y: colY + (floorY - colY) * e + arc, z: colZ + (lineZ - colZ) * e, size: 0.36 - 0.22 * k }
+    return { x: colX + (lineX - colX) * e, y: colY + (floorY - colY) * e + arc, z: colZ + (lineZ - colZ) * e, size: 0.36 - 0.22 * k, prick: e * e }
   }
   const base = (b / TENTACLE_COUNT) * Math.PI * 2
   if (f.kind === AttackKind.Spin) {
@@ -434,7 +464,10 @@ function moveCore(f: MoveFrame): Vector3 {
 }
 
 export function destroyMimicVisual(visual: MimicVisual): void {
-  for (const segment of visual.segments) engine.removeEntity(segment.entity)
+  for (const segment of visual.segments) {
+    for (const thorn of segment.thorns ?? []) engine.removeEntity(thorn)
+    engine.removeEntity(segment.entity)
+  }
   for (const sphere of visual.shell) engine.removeEntity(sphere.entity)
   for (const bud of visual.buds) engine.removeEntity(bud.entity)
   for (const spike of visual.spikes) engine.removeEntity(spike.entity)
@@ -705,7 +738,9 @@ export function animateMimicVisual(
   if (!move && visual.resized) {
     visual.resized = false
     for (const segment of visual.segments) {
-      if (segment.group === 'tentacle') Transform.getMutable(segment.entity).scale = Vector3.create(segment.size, segment.size, segment.size)
+      if (segment.group !== 'tentacle') continue
+      Transform.getMutable(segment.entity).scale = Vector3.create(segment.size, segment.size, segment.size)
+      setThorns(segment, 0, 0)
     }
   }
 
@@ -733,6 +768,7 @@ export function animateMimicVisual(
         const size = segment.size + (p.size * visual.thickness - segment.size) * w
         transform.scale = Vector3.create(size, size, size)
         visual.resized = true
+        setThorns(segment, (p.prick ?? 0) * w, elapsed)
       }
       // The tips lag behind the body: they whip more than the core.
       transform.position = Vector3.create(x + pushX * (1 + t * 0.7), y, z + pushZ * (1 + t * 0.7))

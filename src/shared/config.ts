@@ -581,8 +581,20 @@ export const BOSS_CLASS_BONUS = { bulwarkHealth: 1.3, shooterReach: 1.3, medicRe
 // around 100 s of the final with two purges). A hero's hit now counts 13% less in the hunt and 21% less in the final;
 // the purges and the turrets are unchanged.
 export const MIMIC_DEFENSE = { hunt: 0.35, final: 0.45 }
+// The basic blow's delay, from the red shape to the hit, is 550 ms since 30 Nov, for the player-boss and for the
+// computer boss alike (it was 800, and 850 for the computer boss; founder: "un peu trop long, les vrais joueurs
+// peuvent trop facilement esquiver, sans non plus abuser la vitesse du boss... faire des recherches en game design
+// pour choisir les délais"). Read that day: in Forsaken, the model for this game, a killer's basic attack winds up
+// in 0.1 to 0.4 s (c00lkidd 0.1, Slasher 0.2, Nosferatu 0.3, John Doe and Noli 0.35, 1x1x1x1 0.4) and the moves that
+// reach far in 0.5 to 1.5 s (c00lkidd's lunge 0.5, 1x1x1x1's Entanglement 0.75, Nosferatu's hook 0.9, Noli's Void
+// Rush 1; forsaken.wiki, each killer's page); a young adult detects a visual signal in about 190 ms on average
+// (Taoka 1989, quoted by Wikipedia, "Mental chronometry"). Our slam reaches 9 m, so it sits with the far-reaching
+// moves, at their short end: seeing it (0.2 s), choosing a side and stepping the 1.6 m out of its line (0.2 s at a
+// jog) and the network leave an attentive player about a tenth of a second to spare; 800 ms left 0.35 s. The spin
+// and the dash keep their delays. The hunt's small creature keeps its own (HUNT_MOVES): it is where a newcomer
+// learns the shapes.
 export const BOSS_MOVES = {
-  slam: { length: 9, width: 2.6, windupMs: 800, damage: 30, cooldownMs: 2500 },
+  slam: { length: 9, width: 2.6, windupMs: 550, damage: 30, cooldownMs: 2500 },
   spin: { radius: 4.5, windupMs: 700, damage: 22, cooldownMs: 6000 },
   dash: { length: 10, width: 2.6, windupMs: 600, damage: 25, cooldownMs: 7000 }
 }
@@ -1143,7 +1155,9 @@ export const MINIMAP = {
 // yellow arrow on the player's screen "directing them to the location" of the task, and at a critical sabotage the
 // screen flashing in time with the alert. Here: each mark drops onto the map from `dropScale` times its size over
 // `dropMs`, one every `stepMs`; the map's and the systems panel's frames flash amber `flashes` times, `flashMs` lit
-// then as long unlit (1.2 a second, under WCAG's three); and for `pipsSeconds` a mark for each system still to do
+// then as long unlit (1.2 a second, under WCAG's three); and for `pipsSeconds`, at the hunt's start only (founder,
+// 30 Nov, of 15 s at each of the three moments: "ça prend trop d'information à des moments où l'attention doit être
+// portée par le dramatique du boss et l'arène"), a mark for each system still to do
 // stands on a ring round the screen's centre (`pipRadius`, px on the 1920 x 1080 canvas), on the side the system is
 // on from where the camera looks, with its distance, fading over the last `pipFadeSeconds`; nearer than `pipNear`
 // metres it is not drawn. No arrow: screen UI cannot rotate an element. No sound of its own.
@@ -1153,8 +1167,8 @@ export const OBJECTIVE_ALERT = {
   dropScale: 3.4,
   flashes: 4,
   flashMs: 420,
-  pipsSeconds: 15,
-  pipFadeSeconds: 2,
+  pipsSeconds: 6,
+  pipFadeSeconds: 1.5,
   pipRadius: { x: 360, y: 230 },
   pipSize: 46,
   pipNear: 6
@@ -1174,7 +1188,12 @@ export const OBJECTIVE_ALERT = {
 //   length, so they do not fill their view.
 export const PARASITE_MATTER = {
   flow: { texture: 'assets/images/parasite-flow.png', relief: 'assets/images/parasite-flow-normal.png', speed: 0.07, metallic: 0.6, roughness: 0.2 },
-  spikes: { count: 96, root: 0.4, rest: 0.2, reach: 0.8, width: 0.26, ripple: 0.1, near: 6, far: 16, surge: 0.8, limp: 0.15, rage: 1.5, own: 0.5 }
+  spikes: { count: 96, root: 0.4, rest: 0.2, reach: 0.8, width: 0.26, ripple: 0.1, near: 6, far: 16, surge: 0.8, limp: 0.15, rage: 1.5, own: 0.5 },
+  // The slam's spheres bristle where they land (founder, 30 Nov: "pour l'attaque au sol j'aimerais bien que les
+  // boules qui sont au sol soient piquantes comme le coeur ferrofluid du boss, à ce moment-là"): five thorns on each
+  // sphere of the tentacles, one up and four leaning out, out as the sphere comes down on the deck and back in as
+  // the tentacles come home. `length`, `width` and `root` in the sphere's own size.
+  thorns: { length: 1.9, width: 0.55, root: 0.38 }
 }
 
 // Leaderboard of team times: the crew's time from the start of the hunt to the mimic's death (one health bar since

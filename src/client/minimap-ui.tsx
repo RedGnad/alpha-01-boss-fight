@@ -281,7 +281,8 @@ export function MiniMap() {
 export function ObjectivePips() {
   const match = getMatchState()
   const phase = match?.phase ?? Phase.Lobby
-  if (phase !== Phase.Hunt && phase !== Phase.Final) return null
+  // The hunt's start only: in the final the eye belongs to the boss.
+  if (phase !== Phase.Hunt) return null
   const me = getMyAddress()
   if (me && me === (match?.bossAddress ?? '')) return null
   const camera = Transform.getOrNull(engine.CameraEntity)

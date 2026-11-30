@@ -10,6 +10,7 @@ import {
   COMPUTER_BOSS,
   CREATURE,
   HERO_TEAM_SIZE,
+  BOSS_MOVES,
   HUNT_MOVES,
   HuntMode,
   MIMIC,
@@ -553,7 +554,9 @@ function startMove(kind: AttackKind, toX: number, toZ: number): boolean {
   if (kind === AttackKind.Slam) {
     const move = HUNT_MOVES.slam
     const lineLength = Math.max(1.5, freeDistance(S.nav.x, S.nav.z, dir.x, dir.z, move.reach * reach, 0.2))
-    S.pending = launchAttack(kind, '', damage(move.damage), move.windupMs, 0, { ...base, length: lineLength, width: move.width * reach })
+    // The boss of the final strikes on the boss's own delay (BOSS_MOVES), the hunt's creature on its own.
+    const windupMs = S.bossForm ? BOSS_MOVES.slam.windupMs : move.windupMs
+    S.pending = launchAttack(kind, '', damage(move.damage), windupMs, 0, { ...base, length: lineLength, width: move.width * reach })
   } else if (kind === AttackKind.Spin) {
     const move = HUNT_MOVES.spin
     S.pending = launchAttack(kind, '', damage(move.damage), move.windupMs, 0, { ...base, dirX: 0, dirZ: 0, radius: move.radius * reach })
