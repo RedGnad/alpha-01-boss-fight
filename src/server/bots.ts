@@ -4,6 +4,7 @@ import { ClassId, PLAYABLE_CLASSES } from '../shared/classes'
 import { BotBody } from '../shared/components'
 import {
   ABILITIES,
+  BATON_COMBO,
   AttackKind,
   BOT_ACTIVITY,
   BOT_CONSOLE,
@@ -32,6 +33,7 @@ import {
   Phase,
   POSSESSION_EMOTE,
   POSSESSION_FX,
+  SHOT_FEEL,
   WEAPONS
 } from '../shared/config'
 import { distance2d } from '../shared/geometry'
@@ -93,6 +95,9 @@ type Bot = {
   shownZ: number
   shownYaw: number
   emoteCount: number
+  // The Bulwark's chain of blows: which comes next, and when the last one was struck (attackEmote).
+  comboStep: number
+  lastSwingAt: number
   // In the downed pose (DOWNED_POSE.seated), since when, and how many times the sit was played again.
   lying: boolean
   lyingSince: number
@@ -207,6 +212,8 @@ function spawnBot(classId: number, index: number): void {
     shownZ: spot.z,
     shownYaw: 0,
     emoteCount: 0,
+    comboStep: 0,
+    lastSwingAt: 0,
     lying: false,
     lyingSince: 0,
     sitReplays: 0,
@@ -527,6 +534,23 @@ function playEmote(bot: Bot, id: string): void {
   shape.expressionTriggerTimestamp = bot.emoteCount++
 }
 
+// An ally's attack plays its class's own moves, as a player's avatar does (founder, 30 Nov: "les coéquipiers je ne
+// vois pas utiliser leurs mouvements ou combo... le medic donner des sortes de coups de poing pour tirer et le bulwark
+// taper en série avec le même coup"): they played stand-ins, the one-handed swing for the Bulwark and the punch for
+// the two guns. The Shooter's rifle kick and the Medic's pistol shot are the players' own clips (a custom clip plays
+// once on an NPC, and each round starts it again); the Bulwark runs the players' chain, the swing, the jab of the
+// other fist, the two-handed blow, from its first move again after BATON_COMBO.windowMs without a blow. What is
+// shown only: an ally's blows keep the weapon's plain damage, without the chain's factors or its last blow's sweep.
+function attackEmote(bot: Bot, now: number): string {
+  if (bot.classId === ClassId.Shooter) return SHOT_FEEL.burstClip
+  if (bot.classId === ClassId.Medic) return HERO_EMOTES.pistol.clip
+  if (now - bot.lastSwingAt > BATON_COMBO.windowMs) bot.comboStep = 0
+  bot.lastSwingAt = now
+  const move = [HERO_EMOTES.baton.builtIn, HERO_EMOTES.batonJab.builtIn, HERO_EMOTES.batonHeavy.builtIn][bot.comboStep]
+  bot.comboStep = (bot.comboStep + 1) % 3
+  return move
+}
+
 function attack(bot: Bot, target: { position: Vector3; scale: number }, now: number): void {
   const weapon = weaponOf(bot.classId)
   const dist = distance2d(bot.nav.x, bot.nav.z, target.position.x, target.position.z)
@@ -534,7 +558,7 @@ function attack(bot: Bot, target: { position: Vector3; scale: number }, now: num
   // The weapon's own pace and damage, as for a player (founder, 23 Nov).
   bot.nextAttackAt = now + weapon.cooldownMs
   applyHeroDamage(bot.address, weapon.damage)
-  playEmote(bot, bot.classId === ClassId.Bulwark ? HERO_EMOTES.baton.builtIn : HERO_EMOTES.shot.builtIn)
+  playEmote(bot, attackEmote(bot, now))
   const audience = shipAudience()
   if (audience)
     room
@@ -616,7 +640,7 @@ function step(bot: Bot, reviveTarget: string | undefined, elapsed: number, now: 
     if (now >= bot.nextAttackAt) {
       bot.nextAttackAt = now + weapon.cooldownMs
       damageMinion(minion.id, heroStrength(weapon.damage), bot.address)
-      playEmote(bot, bot.classId === ClassId.Bulwark ? HERO_EMOTES.baton.builtIn : HERO_EMOTES.shot.builtIn)
+      playEmote(bot, attackEmote(bot, now))
     }
     return
   }

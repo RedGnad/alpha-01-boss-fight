@@ -30,6 +30,7 @@ import { isMeBoss } from './boss-controls'
 import { ConsoleGameScreen } from './console-game-ui'
 import { getBerserkFlash } from './berserk-fx'
 import { getCutscene } from './cutscene'
+import { getEndFade } from './end-cinematic'
 import { possessionCard } from './possession-fx'
 import { getDeathFlash } from './death-fx'
 import { ArrivalFade, CutsceneOverlay, Transmission } from './cutscene-ui'
@@ -493,18 +494,45 @@ function hasLeaderboard(): boolean {
 }
 
 // Four short ticks around the screen centre: a hit landed (yellow).
+// What stands at the true centre of the window, whatever its shape: the children are placed from that point. The HUD's
+// own pixels are those of a 16:9 screen scaled to the window, so a fixed (960, 540) is the centre of a 16:9 window
+// only: in a taller one the aiming dot stood above the point the rounds go to (founder, 30 Nov: "l'axe du tir n'est pas
+// forcément aligné avec le viseur... quand on tire loin je vois le tir qui part vers le bas"; measured on a 1300 x 794
+// picture: the dot at 366, the centre at 397).
+function ScreenCentre(props: { children?: ReactEcs.JSX.ReactNode }) {
+  return (
+    <UiEntity
+      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+    >
+      <UiEntity uiTransform={{ width: 0, height: 0, pointerFilter: 'none' }}>{props.children}</UiEntity>
+    </UiEntity>
+  )
+}
+
 function HitMarker() {
   const color = Color4.create(1, 0.85, 0.2, 1)
   const tick = (top: number, left: number) => (
     <UiEntity uiTransform={{ positionType: 'absolute', position: { top, left }, width: 8, height: 8, pointerFilter: 'none' }} uiBackground={{ color }} />
   )
   return (
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}>
-      {tick(522, 942)}
-      {tick(522, 970)}
-      {tick(550, 942)}
-      {tick(550, 970)}
-    </UiEntity>
+    <ScreenCentre>
+      {tick(-18, -18)}
+      {tick(-18, 10)}
+      {tick(10, -18)}
+      {tick(10, 10)}
+    </ScreenCentre>
+  )
+}
+
+// The moment of black the end scene opens on, under the end's banner and panels (end-cinematic.ts).
+function EndFade() {
+  const alpha = getEndFade()
+  if (alpha <= 0) return null
+  return (
+    <UiEntity
+      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}
+      uiBackground={{ color: Color4.create(0, 0, 0, alpha) }}
+    />
   )
 }
 
@@ -548,6 +576,7 @@ function Hud() {
   return (
     <UiEntity uiTransform={{ width: '100%', height: '100%' }}>
       <Corruption theme={theme} />
+      <EndFade />
       <MissionStrip theme={theme} phase={phase} seconds={seconds} berserk={berserk} me={myPlayer} status={status} />
       <TeamPanel theme={theme} players={players} me={me} hottest={hottestValue > 0 ? hottest : ''} bossAddress={bossAddress} phase={phase} />
       <ConsolePanel phase={phase} theme={theme} />
@@ -603,17 +632,17 @@ function Hud() {
       ) : null}
 
       {aiming ? (
-        <UiEntity
-          uiTransform={{ positionType: 'absolute', position: { top: 537, left: 957 }, width: 6, height: 6, pointerFilter: 'none' }}
-          uiBackground={{ color: WHITE }}
-        />
+        <ScreenCentre>
+          <UiEntity uiTransform={{ positionType: 'absolute', position: { top: -3, left: -3 }, width: 6, height: 6, pointerFilter: 'none' }} uiBackground={{ color: WHITE }} />
+        </ScreenCentre>
       ) : null}
       {marker ? <HitMarker /> : null}
 
       <SpectatorPanel theme={theme} />
       <ConsoleGameScreen />
 
-      {toast ? (
+      {/* Not over the end screen: a hero's fall announced a moment before stayed on it ("is down! Stand next to them"). */}
+      {toast && phase !== Phase.End ? (
         <Frame
           tint={theme.frame}
           uiTransform={{

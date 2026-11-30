@@ -1,4 +1,6 @@
 import {
+  AvatarAnchorPointType,
+  AvatarAttach,
   AvatarShape,
   EasingFunction,
   engine,
@@ -60,6 +62,8 @@ type Stage = {
   friends: { member: Member; spot: Vector3; clip: string }[]
   extras: Member[]
   villain: Member | null
+  // The risen hero's head (an anchor on its bone), watched until it holds still: then `light` runs, once.
+  head: { anchor: Entity; rootY: number; last: Vector3 | null; stillSince: number; light: () => void } | null
   eyes: Entity[]
   fx: Entity[]
   // Timed steps not done yet.
@@ -83,6 +87,13 @@ let heldAddress = ''
 
 export function isEndCinematicRunning(): boolean {
   return stage !== null
+}
+
+// How black the screen is as the end scene opens (END_CINEMATIC.fade), 0 to 1.
+export function getEndFade(): number {
+  if (!stage) return 0
+  const { hold, seconds } = END_CINEMATIC.fade
+  return Math.max(0, Math.min(1, 1 - ((Date.now() - stage.startedAt) / 1000 - hold) / seconds))
 }
 
 // The AvatarShape ids to keep visible while the cinematic runs (everyone else is hidden), or null when it does not.
@@ -286,7 +297,10 @@ function start(): void {
   const camera = engine.addEntity()
   Transform.create(camera, { position: from })
   Tween.create(camera, { mode: Tween.Mode.Move({ start: from, end: to }), duration: look.pushInSeconds * 1000, easingFunction: EasingFunction.EF_EASEOUTSINE })
-  VirtualCamera.create(camera, { fov: look.fov, lookAtEntity: lookAt, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(1.0) } })
+  // A cut, under a moment of black (getEndFade): the camera flew there for a second from wherever it was, and from a
+  // spectator's view, or with the player just moved to the lobby, that was through the hull and the walls (filmed
+  // 30 Nov at eleven frames a second: nine frames of the base's outside, corridors and wall panels).
+  VirtualCamera.create(camera, { fov: look.fov, lookAtEntity: lookAt, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(0) } })
   MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
   setInputLock('endCinematic', true)
   // The player's own avatar out of the shot: to the lobby, where the next round takes everyone anyway (the hiding area
@@ -302,7 +316,7 @@ function start(): void {
   Transform.create(mimicRoot, { parent: root, rotation: Quaternion.fromEulerDegrees(0, yaw, 0) })
   const mimic = buildMimicVisual(mimicRoot, scale, Vector3.create(0, scale, 0), scale >= BOSS_SCALE ? 0.55 : 1)
 
-  stage = { startedAt, heroesWon, at, yaw, root, camera, lookAt, mimic, mimicRoot, saved: null, friends: [], extras: [], villain: null, eyes: [], fx: [], steps: [], retired: [] }
+  stage = { startedAt, heroesWon, at, yaw, root, camera, lookAt, mimic, mimicRoot, saved: null, friends: [], extras: [], villain: null, head: null, eyes: [], fx: [], steps: [], retired: [] }
   const current = stage
   // The key light on the cast, between them and the camera.
   const key = END_CINEMATIC.keyLight
@@ -313,7 +327,6 @@ function start(): void {
   LightSource.create(keyLight, { type: LightSource.Type.Point({}), color: Color3.create(key.color.r, key.color.g, key.color.b), intensity: key.intensity, range: key.range })
   current.eyes.push(keyLight)
   const timing = END_CINEMATIC.timing
-
   if (heroesWon) {
     const others = getPlayers()
       .filter((p) => p.classId !== 0 && p.address !== bossAddress)
@@ -433,37 +446,40 @@ function start(): void {
           at: timing.rise,
           run: () => {
             current.villain = addMember(lookData, villainAt, yaw, END_CINEMATIC.clips.villain)
+            const anchor = engine.addEntity()
+            Transform.create(anchor, {})
+            AvatarAttach.create(anchor, { avatarId: current.villain.id, anchorPointId: AvatarAnchorPointType.AAPT_HEAD })
+            current.eyes.push(anchor)
+            current.head = { anchor, rootY: villainAt.y, last: null, stillSince: 0, light: lightEyes }
             helmetOn(current, current.villain, timing.rise + HELMET_FOLD.villainOpen)
-          }
-        },
-        {
-          at: timing.eyes,
-          run: () => {
-            for (const eye of END_CINEMATIC.villain.eyes) {
-              const offset = rotateY(yaw, eye.x, eye.z)
-              const entity = engine.addEntity()
-              Transform.create(entity, {
-                position: Vector3.create(villainAt.x + offset.x, villainAt.y + eye.y, villainAt.z + offset.z),
-                scale: Vector3.create(0.001, 0.001, 0.001)
-              })
-              MeshRenderer.setSphere(entity)
-              Material.setPbrMaterial(entity, { albedoColor: Color4.create(1, 0.1, 0.05, 1), emissiveColor: Color3.create(1, 0.08, 0.04), emissiveIntensity: 12 })
-              const size = END_CINEMATIC.villain.eyeSize
-              Tween.create(entity, {
-                mode: Tween.Mode.Scale({ start: Vector3.create(0.001, 0.001, 0.001), end: Vector3.create(size, size, size) }),
-                duration: 400,
-                easingFunction: EasingFunction.EF_EASEOUTQUAD
-              })
-              current.eyes.push(entity)
-            }
-            const glow = engine.addEntity()
-            const front = rotateY(yaw, 0, 0.35)
-            Transform.create(glow, { position: Vector3.create(villainAt.x + front.x, villainAt.y + END_CINEMATIC.villain.eyes[0].y, villainAt.z + front.z) })
-            LightSource.create(glow, { type: LightSource.Type.Point({}), color: Color3.create(1, 0.1, 0.05), intensity: 3000, range: 2 })
-            current.eyes.push(glow)
           }
         }
       )
+      // The eyes, once he holds his final pose (END_CINEMATIC.villainStill).
+      const lightEyes = () => {
+        for (const eye of END_CINEMATIC.villain.eyes) {
+          const offset = rotateY(yaw, eye.x, eye.z)
+          const entity = engine.addEntity()
+          Transform.create(entity, {
+            position: Vector3.create(villainAt.x + offset.x, villainAt.y + eye.y, villainAt.z + offset.z),
+            scale: Vector3.create(0.001, 0.001, 0.001)
+          })
+          MeshRenderer.setSphere(entity)
+          Material.setPbrMaterial(entity, { albedoColor: Color4.create(1, 0.1, 0.05, 1), emissiveColor: Color3.create(1, 0.08, 0.04), emissiveIntensity: 12 })
+          const size = END_CINEMATIC.villain.eyeSize
+          Tween.create(entity, {
+            mode: Tween.Mode.Scale({ start: Vector3.create(0.001, 0.001, 0.001), end: Vector3.create(size, size, size) }),
+            duration: 400,
+            easingFunction: EasingFunction.EF_EASEOUTQUAD
+          })
+          current.eyes.push(entity)
+        }
+        const glow = engine.addEntity()
+        const front = rotateY(yaw, 0, 0.35)
+        Transform.create(glow, { position: Vector3.create(villainAt.x + front.x, villainAt.y + END_CINEMATIC.villain.eyes[0].y, villainAt.z + front.z) })
+        LightSource.create(glow, { type: LightSource.Type.Point({}), color: Color3.create(1, 0.1, 0.05), intensity: 3000, range: 2 })
+        current.eyes.push(glow)
+      }
     }
   }
   current.steps.sort((a, b) => a.at - b.at)
@@ -483,6 +499,26 @@ function stop(): void {
   releaseCamera(current.camera)
   cameraToRemove = current.camera
   setInputLock('endCinematic', false)
+}
+
+// The head's bone is read back relative to the local player (player-avatar skill: AvatarAttach).
+function watchHead(current: Stage, elapsed: number, dt: number): void {
+  const head = current.head
+  if (!head) return
+  const { height, speed, seconds, latest } = END_CINEMATIC.villainStill
+  const written = Transform.getOrNull(head.anchor)?.position
+  const me = Transform.getOrNull(engine.PlayerEntity)?.position
+  const known = written && me && (written.x !== 0 || written.y !== 0 || written.z !== 0)
+  const at = known ? Vector3.create(me.x + written.x, me.y + written.y, me.z + written.z) : null
+  const up = at !== null && at.y - head.rootY >= height
+  const moving = !at || !head.last || Vector3.distance(at, head.last) / Math.max(0.001, dt) > speed
+  if (!up || moving) head.stillSince = elapsed
+  head.last = at
+  const still = up && elapsed - head.stillSince >= seconds
+  if ((!still || elapsed < END_CINEMATIC.timing.eyes) && elapsed < latest) return
+  current.head = null
+  head.light()
+  console.log(`[CLIENT] end cinematic: eyes at ${elapsed.toFixed(2)} s${still ? '' : ' (head never seen still)'}`)
 }
 
 export function endCinematicSystem(dt: number): void {
@@ -509,6 +545,7 @@ export function endCinematicSystem(dt: number): void {
   if (!stage) return
   const elapsed = (Date.now() - stage.startedAt) / 1000
   while (stage.steps.length > 0 && stage.steps[0].at <= elapsed) stage.steps.shift()!.run()
+  watchHead(stage, elapsed, dt)
   if (stage.mimic) animateMimicVisual(stage.mimic, dt)
   // The mimic's death, and the picture trembling with it: the point the camera looks at is shaken.
   mimicDeathSystem(dt)

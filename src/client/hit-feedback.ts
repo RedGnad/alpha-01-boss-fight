@@ -2,7 +2,7 @@ import { Billboard, BillboardMode, engine, Entity, Material, MeshRenderer, TextS
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { ClassId } from '../shared/classes'
 import { BotBody } from '../shared/components'
-import { FEEDBACK, HIT_FEEL, MimicMode, WEAPONS } from '../shared/config'
+import { FEEDBACK, HIT_FEEL, MimicMode, SHOT_FEEL, WEAPONS } from '../shared/config'
 import { room } from '../shared/messages'
 import { isMeBoss } from './boss-controls'
 import { flashComputerMimic, getComputerMimicHitPoint } from './computer-mimic'
@@ -152,10 +152,18 @@ function onBotAttack(data: { address: string; classId: number; x: number; y: num
     flashes.push({ entity: spark, until: Date.now() + 150 })
     return
   }
-  const length = Vector3.distance(hand, to)
+  // From the gun's muzzle, not the middle of the body (founder, 30 Nov: "les tirs partent pas de la hauteur du canon
+  // sur l'animation des coéquipiers"): an ally holds its gun in the players' own pose since the same evening and faces
+  // what it shoots, so the players' own muzzle places hold (SHOT_FEEL, measured for that pose).
+  const gun = data.classId === ClassId.Medic ? SHOT_FEEL.pistol.muzzleWorld : SHOT_FEEL.muzzleWorld
+  const away = Math.max(0.01, Math.hypot(to.x - from.x, to.z - from.z))
+  const wayX = (to.x - from.x) / away
+  const wayZ = (to.z - from.z) / away
+  const muzzle = Vector3.create(from.x + wayX * gun.forward + wayZ * gun.right, from.y + gun.up, from.z + wayZ * gun.forward - wayX * gun.right)
+  const length = Vector3.distance(muzzle, to)
   if (length < 0.2) return
   const tracer = engine.addEntity()
-  Transform.create(tracer, { position: Vector3.lerp(hand, to, 0.5), rotation: Quaternion.fromLookAt(hand, to), scale: Vector3.create(0.04, 0.04, length) })
+  Transform.create(tracer, { position: Vector3.lerp(muzzle, to, 0.5), rotation: Quaternion.fromLookAt(muzzle, to), scale: Vector3.create(0.04, 0.04, length) })
   MeshRenderer.setBox(tracer)
   Material.setPbrMaterial(tracer, { albedoColor: Color4.create(color.r, color.g, color.b, 1), emissiveColor: color, emissiveIntensity: 4 })
   flashes.push({ entity: tracer, until: Date.now() + 120 })

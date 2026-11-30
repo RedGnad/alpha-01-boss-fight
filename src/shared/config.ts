@@ -1264,7 +1264,18 @@ export const END_CINEMATIC = {
   // d'arriver au moment où les héros ont leur main sur l'épaule du survivant"); he is up 3.4 s in, dazed.
   // Later since 28 Nov, to make room for the mimic's death (`death` below): it burst 1.3 s in, the friends' hands
   // landed at 3.2 s.
+  // `eyes` is the earliest the red eyes light: they wait for the risen hero to hold his final pose (`villainStill`).
+  // The end scene opens on black, held `hold` seconds and lifted over `seconds`: the body made for it stands white
+  // until its textures come, half a second at most (filmed 30 Nov).
+  fade: { hold: 0.6, seconds: 0.35 },
   timing: { shake: 0.3, burst: 2.9, gather: 4.0, touch: 4.8, rise: 0.8, eyes: 3.4 },
+  // Founder, 30 Nov: "les yeux rouges apparaissent une fraction de seconde trop tôt dans la cutscene de fin boss win,
+  // avant que le perso ait sa pose finale". The clip settles 2.2 s in (its head and hands computed frame by frame: the
+  // head stops rising at 1.7 s, then leans back until 2.1 s), so 3.0 s into the end screen; but the copy that plays it
+  // is made at `rise` and has to load, and that takes what it takes. So the head is watched (its bone, read back): the
+  // eyes light once it is over `height` above the root and has moved slower than `speed` metres a second for `seconds`;
+  // `latest` seconds in, they light whatever it does.
+  villainStill: { height: 2.6, speed: 0.05, seconds: 0.35, latest: 8 },
   // The mimic's death (founder, 28 Nov: "quand on bat le mimic, l'explosion est assez anecdotique, j'aimerais bien une
   // explosion plus dramatique avec de la lumière qui sort en rayons avant d'exploser"; it was a flash and a burst of
   // sparks). From `raysAt`, shafts of light break out of its core one after the other, faster and faster (`rays`:
