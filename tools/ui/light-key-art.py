@@ -4,8 +4,9 @@ lumière rouge devant les 3 personnages ? Pour l'effet dramatique sur ce visuel"
 of two tints, "2"). Done on the picture: a scene light does not colour the avatars' suits in the Explorer.
 Each hero is a hand-drawn mask; inside it the light falls off toward the outline and toward the head; what shines by
 itself (visors, lamps, the maul) keeps its colour; the room behind falls back, with a red haze over the deck.
-Run from the scene root (system Python, with Pillow), then tools/ui/make-thumbnail.py on the result:
-  python3 -I tools/ui/light-key-art.py docs/concept/ui/key-art-three-classes.png docs/concept/ui/key-art-red.png 0.88 0.52 0.55 0.55 0.4
+Run from the scene root (system Python, with Pillow), on the picture tools/ui/remove-earth.py gives, then
+tools/ui/make-thumbnail.py on the result:
+  python3 -I tools/ui/light-key-art.py <without the Earth.png> docs/concept/ui/key-art-red.png 0.88 0.52 0.55 0.55 0.4
 The numbers: strength, the room's share of its light, the light left on the walls, the haze, how violet the red is.
 """
 import sys
