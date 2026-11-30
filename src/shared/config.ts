@@ -1657,7 +1657,7 @@ export const LANDING = {
     { from: 0.5, text: 'Alpha team, this is Earth. The Moon base went silent three weeks ago.' },
     { from: 4.2, text: "Its last call was in the commander's voice. The words were not his." },
     { from: 7.8, text: "Your mission: find out what happened, and restore the base's vital systems." },
-    { from: 11.9, text: 'Then purge the reactor at its heart. Our readings show it corrupted.' }
+    { from: 11.9, text: 'Purge the reactor at its heart. Our readings show it corrupted.' }
   ],
   linesEnd: 15.6
 }
