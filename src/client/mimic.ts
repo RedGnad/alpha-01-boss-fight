@@ -1,11 +1,12 @@
 import { AvatarAttach, ColliderLayer, engine, Entity, InputAction, MeshCollider, pointerEventsSystem, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { ClassId, CLASS_INFO } from '../shared/classes'
-import { AttackKind, BOSS_SCALE, FEEDBACK, MIMIC, MimicAction, WEAPONS } from '../shared/config'
+import { AttackKind, BOSS_CLOSE, BOSS_SCALE, FEEDBACK, MIMIC, MimicAction, WEAPONS } from '../shared/config'
 import { room } from '../shared/messages'
 import { tryHeroAttack } from './hero-attack'
 import { possessionBodyScale, possessionRoar } from './possession-fx'
-import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, Pose, setPose, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged, setRoar } from './mimic-visual'
+import { animateMimicVisual, buildMimicVisual, destroyMimicVisual, flashMimicVisual, MimicVisual, Motion, Pose, setPose, startBodyMove, stopBodyMove, joltMimicVisual, setEnraged, setMassSeeThrough, setRoar } from './mimic-visual'
+import { getRigDistance } from './shoulder-camera'
 import { playMimicStep } from './sounds'
 import { isEndCinematicRunning } from './end-cinematic'
 import { findPlayerEntity, getBossRig, getMatchState, getMimic, getMyAddress, getMyPlayer } from './state'
@@ -32,6 +33,8 @@ type Visual = {
   // The boss player's last position and smoothed speed, for the walk.
   last: Vector3 | null
   speed: number
+  // How long its own player's camera has been too close, or far enough again, in seconds (clearView).
+  pressed: number
 }
 
 let visual: Visual | null = null
@@ -145,7 +148,7 @@ export function possessedMimicSystem(dt: number): void {
     Transform.create(upright, { parent: rig.entity })
     const body = buildMimicVisual(upright, BOSS_SCALE, Vector3.create(0, LIFT, 0), LIMB_THICKNESS)
     const mine = rig.address === getMyAddress()
-    visual = { rig: rig.entity, upright, body, hitbox: null, mine, clickClass: -1, last: null, speed: 0 }
+    visual = { rig: rig.entity, upright, body, hitbox: null, mine, clickClass: -1, last: null, speed: 0, pressed: 0 }
     // The boss's own body is as solid as anyone sees it (founder, 26 Nov: "j'aimerais qu'on enlève la transparence
     // quand on joue le boss"; it was see-through at 0.5 so it did not block the view). No hitbox on one's own body.
     if (!mine) {
@@ -158,6 +161,7 @@ export function possessedMimicSystem(dt: number): void {
     console.log('[CLIENT] possessed mimic built')
   }
   updateClick(visual)
+  if (visual.mine) clearView(visual, dt)
 
   // Cancel the hip's own rotation, written back by the Explorer every frame, and the avatar's: the body keeps its
   // facing in the base whichever way its player turns, and only its legs step the new way (founder, 23 Nov, of the
@@ -185,6 +189,20 @@ export function possessedMimicSystem(dt: number): void {
     const at = bossAt
     if (at) playMimicStep(at)
   }
+}
+
+// The player-boss's own mass goes see-through while a wall presses its camera into it, and only then (BOSS_CLOSE; founder,
+// 30 Nov: "pouvoir le mettre transparent dans le cas où la caméra est vraiment très très proche, sans abuser car ça doit
+// être exceptionnel").
+function clearView(current: Visual, dt: number): void {
+  const distance = getRigDistance()
+  const on = current.body.massFaint
+  const change = on ? distance === null || distance > BOSS_CLOSE.leave : distance !== null && distance < BOSS_CLOSE.enter
+  current.pressed = change ? current.pressed + dt : 0
+  if (current.pressed < BOSS_CLOSE.holdSeconds) return
+  current.pressed = 0
+  setMassSeeThrough(current.body, !on)
+  console.log(`[CLIENT] own body ${on ? 'solid' : 'see-through'}, camera at ${distance === null ? 'none' : distance.toFixed(2)} m`)
 }
 
 // The walk follows the boss player's own movement, in the base's frame, which is the body's (it does not turn).

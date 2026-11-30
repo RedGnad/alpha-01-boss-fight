@@ -1,4 +1,15 @@
-import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, TextureMovementType, TextureWrapMode, Transform, Tween } from '@dcl/sdk/ecs'
+import {
+  engine,
+  Entity,
+  Material,
+  MaterialTransparencyMode,
+  MeshRenderer,
+  TextureMovementType,
+  TextureWrapMode,
+  Transform,
+  Tween,
+  VisibilityComponent
+} from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
 import { AttackKind, HIT_FEEL, HUD_STYLE, MIMIC_GAIT, PARASITE_MATTER } from '../shared/config'
 
@@ -81,6 +92,9 @@ export type MimicVisual = {
   // A short white flash when a hit lands (hit feedback), and the see-through alpha of the boss's own body (0: opaque).
   flashUntil: number
   alpha: number
+  // The mass see-through (setMassSeeThrough), and the faint twins in its place.
+  massFaint: boolean
+  twins: Entity[]
   // The walk: position in the step cycle (in cycles), how much of the walk shows (0 standing, 1 full), and the
   // direction of travel in the body's own frame.
   gaitPhase: number
@@ -344,6 +358,8 @@ export function buildMimicVisual(parent: Entity, scale: number, offset: Vector3 
     raise: 0,
     spread: 0,
     flashUntil: 0,
+    massFaint: false,
+    twins: [],
     alpha: 0,
     gaitPhase: 0,
     gaitBlend: 0,
@@ -486,6 +502,7 @@ export function destroyMimicVisual(visual: MimicVisual): void {
   for (const sphere of visual.shell) engine.removeEntity(sphere.entity)
   for (const bud of visual.buds) engine.removeEntity(bud.entity)
   for (const spike of visual.spikes) engine.removeEntity(spike.entity)
+  for (const twin of visual.twins) engine.removeEntity(twin)
   engine.removeEntity(visual.core)
   engine.removeEntity(visual.clump)
   engine.removeEntity(visual.root)
@@ -553,6 +570,43 @@ export function setEnraged(visual: MimicVisual, on: boolean): void {
   }
   for (const bud of visual.buds) Material.setPbrMaterial(bud.entity, on ? ember(0.45) : matterOf(visual))
   applyPoseMaterial(visual)
+}
+
+// The body's mass (its spheres, spikes and tentacles) see-through, its legs left solid: the player-boss's own body while a
+// wall presses its camera into it (mimic.ts). The mass itself goes out of sight and a faint twin stands on each of its
+// spheres and tentacle beads, following them; no material of the body changes.
+export function setMassSeeThrough(visual: MimicVisual, on: boolean): void {
+  if (visual.massFaint === on) return
+  visual.massFaint = on
+  const tentacles = visual.segments.filter((segment) => segment.group === 'tentacle')
+  const parts = [visual.core]
+  for (const segment of tentacles) parts.push(segment.entity, ...(segment.thorns ?? []))
+  for (const part of [...visual.shell, ...visual.buds, ...visual.spikes]) parts.push(part.entity)
+  for (const entity of parts) {
+    if (on) VisibilityComponent.createOrReplace(entity, { visible: false })
+    else VisibilityComponent.deleteFrom(entity)
+  }
+  if (on && visual.twins.length === 0) {
+    for (const sphere of visual.shell) visual.twins.push(addTwin(sphere.entity, TWIN.mass))
+    for (const segment of tentacles) visual.twins.push(addTwin(segment.entity, TWIN.tentacle))
+  }
+  for (const twin of visual.twins) VisibilityComponent.createOrReplace(twin, { visible: on })
+}
+// The twins' alphas: the mass's overlap several deep along a look, the tentacles' hardly.
+const TWIN = { mass: 0.16, tentacle: 0.35 }
+
+function addTwin(parent: Entity, alpha: number): Entity {
+  const twin = engine.addEntity()
+  Transform.create(twin, { parent })
+  MeshRenderer.setSphere(twin)
+  Material.setPbrMaterial(twin, {
+    albedoColor: Color4.create(0.1, 0.06, 0.3, alpha),
+    transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND,
+    metallic: 0.2,
+    roughness: 0.3,
+    castShadows: false
+  })
+  return twin
 }
 
 // The boss sees its own body see-through, so the bigger possessed mimic does not block its view.

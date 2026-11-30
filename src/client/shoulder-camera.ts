@@ -67,6 +67,11 @@ function playerYaw(): number {
   return (Math.atan2(forward.x, forward.z) * 180) / Math.PI
 }
 
+// How far the steered camera stands from what it turns about, in metres; null without one.
+export function getRigDistance(): number | null {
+  return rig ? Vector3.distance(Transform.get(rig.camera).position, pivotOf(rig)) : null
+}
+
 export function isRigActive(): boolean {
   return rig !== null
 }
