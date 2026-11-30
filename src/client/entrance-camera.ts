@@ -1,9 +1,12 @@
 import { engine, Entity, LightSource, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { ENTRANCE_SHOT, HUD_STYLE, Phase } from '../shared/config'
-import { REACTOR } from '../shared/ship-layout'
+import { isInLobby, REACTOR } from '../shared/ship-layout'
 import { getCutscene, shakeCutscene, Shot, startCutscene } from './cutscene'
-import { getMatchState } from './state'
+import { movePlayer } from './ship-space'
+import { insistOnPose } from './shooter'
+import { aimRig } from './shoulder-camera'
+import { getMatchState, getMyPlayer } from './state'
 
 // The mimic's entrance (ENTRANCE_SHOT in config.ts): a cutscene of four shots around the reactor while it comes up,
 // with a red light under it, a ring over the deck and a shake when it strikes. Until 27 Nov this was one fixed
@@ -19,6 +22,8 @@ let light: Entity | null = null
 let ring: { entity: Entity; at: number } | null = null
 let risen = false
 let roared = false
+// When to turn the player to the reactor: as the cutscene ends, and once more a moment later.
+let faceAt: number[] = []
 
 function shots(): Shot[] {
   const at = (p: { x: number; y: number; z: number }) => ({ x: REACTOR.x + p.x, y: p.y, z: REACTOR.z + p.z })
@@ -32,6 +37,25 @@ function clear(): void {
   ring = null
 }
 
+// The cutscene over, the player looks at what came out of the reactor, wherever they looked before it (founder,
+// 30 Nov: "à la fin de la cutscene le perso fait face à la porte derrière je ne sais pas pourquoi"; not reproduced
+// in three starts where the player crosses the airlock and waits: the view came back the way it looked before the
+// cutscene, so toward the door for whoever had turned round or been moved aboard from the lobby). The avatar and
+// the Explorer's own camera by a move to where the player stands (docs: move-player, cameraTarget and avatarTarget),
+// the Shooter's steered camera by its heading. A watcher in the lobby is left alone.
+function faceTheReactor(): void {
+  const at = Transform.getOrNull(engine.PlayerEntity)?.position
+  const me = getMyPlayer()
+  if (!at || !me || me.classId === 0 || me.dead || isInLobby(at.x, at.z)) return
+  // A move by the scene can cut the Shooter's held pose: it is asked again right after (shooter.ts).
+  insistOnPose()
+  const target = Vector3.create(REACTOR.x, 1.5, REACTOR.z)
+  aimRig((Math.atan2(REACTOR.x - at.x, REACTOR.z - at.z) * 180) / Math.PI)
+  movePlayer({ newRelativePosition: Vector3.create(at.x, at.y, at.z), cameraTarget: target, avatarTarget: target }).catch((error) =>
+    console.error('[CLIENT] facing the reactor failed', error)
+  )
+}
+
 function start(): void {
   clear()
   risen = false
@@ -39,7 +63,14 @@ function start(): void {
   light = engine.addEntity()
   Transform.create(light, { position: Vector3.create(REACTOR.x, ENTRANCE_SHOT.light.height, REACTOR.z) })
   LightSource.create(light, { type: LightSource.Type.Point({}), color: TINT, intensity: 0, range: ENTRANCE_SHOT.light.range, active: true })
-  startCutscene(NAME, shots(), { blendIn: 0.5, onEnd: clear })
+  startCutscene(NAME, shots(), {
+    blendIn: 0.5,
+    onEnd: () => {
+      clear()
+      const now = Date.now()
+      faceAt = [now, now + 350]
+    }
+  })
 }
 
 // The ring that runs out over the deck when the mimic strikes.
@@ -69,6 +100,10 @@ export function entranceCameraSystem(): void {
     lastPhase = phase
   }
   const now = Date.now()
+  while (faceAt.length > 0 && now >= faceAt[0]) {
+    faceAt.shift()
+    faceTheReactor()
+  }
   if (ring !== null) {
     const t = (now - ring.at) / ENTRANCE_SHOT.ring.ms
     if (t >= 1) {

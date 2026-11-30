@@ -1189,10 +1189,11 @@ export const OBJECTIVE_ALERT = {
 export const PARASITE_MATTER = {
   flow: { texture: 'assets/images/parasite-flow.png', relief: 'assets/images/parasite-flow-normal.png', speed: 0.07, metallic: 0.6, roughness: 0.2 },
   spikes: { count: 96, root: 0.4, rest: 0.2, reach: 0.8, width: 0.26, ripple: 0.1, near: 6, far: 16, surge: 0.8, limp: 0.15, rage: 1.5, own: 0.5 },
-  // The slam's spheres bristle where they land (founder, 30 Nov: "pour l'attaque au sol j'aimerais bien que les
-  // boules qui sont au sol soient piquantes comme le coeur ferrofluid du boss, à ce moment-là"): five thorns on each
-  // sphere of the tentacles, one up and four leaning out, out as the sphere comes down on the deck and back in as
-  // the tentacles come home. `length`, `width` and `root` in the sphere's own size.
+  // The spin's spheres bristle as they sweep over the deck (founder, 30 Nov: "pour l'attaque au sol j'aimerais bien que
+  // les boules qui sont au sol soient piquantes comme le coeur ferrofluid du boss, à ce moment-là"; put on the slam
+  // first, by my misreading: "je parlais de pics sur l'attaque au sol, celle où on doit sauter pour esquiver"; the
+  // slam is as it was): five thorns on each sphere of the tentacles, one up and four leaning out, out as the
+  // tentacles swing out and back in as they come home. `length`, `width` and `root` in the sphere's own size.
   thorns: { length: 1.9, width: 0.55, root: 0.38 }
 }
 

@@ -47,6 +47,11 @@ export function releaseCamera(camera: Entity): void {
 
 type Rig = { camera: Entity; probe: Entity; yaw: number; pitch: number; options: RigOptions; clearance: number }
 
+// Turns the steered camera, if there is one, to a heading in degrees (entrance-camera.ts, as its cutscene ends).
+export function aimRig(yaw: number): void {
+  if (rig) rig.yaw = yaw
+}
+
 let rig: Rig | null = null
 let cameraToRemove: Entity | null = null
 // The camera's kick and shake (HIT_FEEL), in degrees: on the picture only, the aim does not move (getAimRay).

@@ -113,6 +113,9 @@ function consoleRings(markers: Marker[], now: number): Ring[] {
 
 function consoleMarkers(phase: number): Marker[] {
   const markers: Marker[] = []
+  // Nothing of the systems on the map before the hunt (founder, 30 Nov: "on voit les icônes jaunes des consoles sur
+  // la mini map avant même l'apparition du boss, c'est trop tôt"): they come with the hunt, by their drop.
+  if (phase !== Phase.Hunt && phase !== Phase.Switch && phase !== Phase.Final) return markers
   const workPhase = phase === Phase.Hunt || phase === Phase.Final
   const now = Date.now()
   const wave = 0.5 - 0.5 * Math.cos((2 * Math.PI * (now % MINIMAP.markerPulseMs)) / MINIMAP.markerPulseMs)

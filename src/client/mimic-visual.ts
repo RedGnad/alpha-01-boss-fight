@@ -24,7 +24,7 @@ const BLACK = { albedoColor: Color4.create(0.02, 0.02, 0.025, 1), metallic: 0.3,
 
 export type Pose = 'idle' | 'windup' | 'strike' | 'recovery' | 'stunned'
 
-// `thorns`: on a rich body's tentacles, the cones that bristle from the sphere when a slam lays it on the deck.
+// `thorns`: on a rich body's tentacles, the cones that bristle from the sphere as a spin sweeps it over the deck.
 type Segment = { entity: Entity; group: 'leg' | 'tentacle'; branch: number; index: number; size: number; thorns?: Entity[] }
 
 // One of the body's own moves (founder, 24 Nov: "aucune attaque visuelle faite physiquement par le boss"): the
@@ -140,7 +140,7 @@ function addSpikes(clump: Entity, from: number): Spike[] {
   return spikes
 }
 
-// A tentacle sphere's thorns (PARASITE_MATTER.thorns): one up and four leaning out, at no size until a slam.
+// A tentacle sphere's thorns (PARASITE_MATTER.thorns): one up and four leaning out, at no size until a spin.
 const THORN_WAYS = [Vector3.create(0, 1, 0), Vector3.create(0.82, 0.57, 0), Vector3.create(-0.82, 0.57, 0), Vector3.create(0, 0.57, 0.82), Vector3.create(0, 0.57, -0.82)]
 function addThorns(sphere: Entity): Entity[] {
   return THORN_WAYS.map((way) => {
@@ -403,7 +403,7 @@ function moveFrame(visual: MimicVisual, now: number, facing: Quaternion | null, 
 }
 
 // A tentacle segment's place in the move (body units) and its size before the limbs' thinning.
-// `prick`: how far a slam has laid the sphere on the deck (0 to 1), for its thorns.
+// `prick`: how far a spin has swung the sphere out over the deck (0 to 1), for its thorns.
 function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number; y: number; z: number; size: number; prick?: number } {
   const b = segment.branch
   const i = segment.index
@@ -426,7 +426,7 @@ function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number
     const e = smoothstep(clamp01(f.s * 1.7 - k * 0.7))
     const arc = Math.sin(Math.PI * e) * (0.5 + 1.4 * k)
     const floorY = FLOOR + 0.15
-    return { x: colX + (lineX - colX) * e, y: colY + (floorY - colY) * e + arc, z: colZ + (lineZ - colZ) * e, size: 0.36 - 0.22 * k, prick: e * e }
+    return { x: colX + (lineX - colX) * e, y: colY + (floorY - colY) * e + arc, z: colZ + (lineZ - colZ) * e, size: 0.36 - 0.22 * k }
   }
   const base = (b / TENTACLE_COUNT) * Math.PI * 2
   if (f.kind === AttackKind.Spin) {
@@ -437,7 +437,7 @@ function movePoint(f: MoveFrame, segment: Segment, elapsed: number): { x: number
     const phi = 3 * Math.PI * (1 - (1 - f.s) * (1 - f.s))
     const r = coilR + (0.5 + t * (f.reach - 0.5) - coilR) * ext
     const angle = coilAngle + phi
-    return { x: Math.cos(angle) * r, y: coilY + (FLOOR + 0.45 - coilY) * ext, z: Math.sin(angle) * r, size: 0.3 - 0.03 * i }
+    return { x: Math.cos(angle) * r, y: coilY + (FLOOR + 0.45 - coilY) * ext, z: Math.sin(angle) * r, size: 0.3 - 0.03 * i, prick: ext }
   }
   // Dash: streaming back, fanned, fluttering once it goes.
   const fan = ((b - (TENTACLE_COUNT - 1) / 2) / ((TENTACLE_COUNT - 1) / 2)) * 0.55 * (0.4 + t)
