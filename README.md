@@ -2,8 +2,8 @@
 
 A co-op boss fight for Decentraland, made for the jam GAME OVER 2026: The Final Boss Fight.
 
-**Play in Decentraland:** https://decentraland.org/jump?realm=rgl1.dcl.eth
-**World:** `rgl1.dcl.eth`
+**Play in Decentraland:** https://decentraland.org/jump?realm=alpha01.dcl.eth
+**World:** `alpha01.dcl.eth`. The jam entry, which placed 4th, stays on `rgl1.dcl.eth`.
 
 Moon base Alpha-01 went silent three weeks ago. A response team lands, suits up and goes in. Something comes out of
 the reactor: the Parasite. The team fights it and brings the base's systems back. When the hunt's time runs out, the
