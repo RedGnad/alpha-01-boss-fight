@@ -30,9 +30,11 @@ Source: the Creator Hub's Smart Items (`@dcl/asset-packs` catalog, item `lab_cap
 on 20 Nov 2026: the model `lab_capsule_door.glb`, its textures and its door sound `sound.mp3` (no longer played since
 24 Nov: it creaked; the capsules play `capsule-door.ogg`). Its own script
 (`Door.ts`) and composite were not kept: the capsules' doors are driven by `src/client/class-pads.ts`. Used as the class
-capsules of the lobby (founder, 20 Nov). Its licence for a public repository is checked with the rest of the Creator Hub
-content before the repository goes public; the npm package `@dcl/asset-packs` declares the ISC licence (read with
-`npm view @dcl/asset-packs license` on 21 Nov 2026).
+capsules of the lobby (founder, 20 Nov). The licence of the Creator Hub content: the npm package
+`@dcl/asset-packs` declares the ISC licence (read with `npm view @dcl/asset-packs license` on 21 Nov 2026; version
+3.1.0 still does on 15 Dec 2026). Its repository field now points to `decentraland/dcl-one`, which GitHub lists as
+AGPL-3.0, and the archived `decentraland/asset-packs` repository shows no licence file. No licence text for the packs'
+art files alone was found.
 
 Modified copy (founder, 21 Nov: repainted to the ship's look): `lab_capsule_door_ship.glb`, `TeleporterA_Color_ship.png`
 and `TeleporterB_Color_ship.png`, in the same folder, are made from the files above by `tools/ship/make-capsule-ship.py`
@@ -127,6 +129,14 @@ Earth from two NASA maps, public domain, credit asked by NASA: "Blue Marble: Nex
 bathymetry, Reto Stöckli, NASA Earth Observatory) and "Black Marble 2016" (Earth at night, NASA Earth Observatory),
 from https://science.nasa.gov/earth/earth-observatory/ (kept in `tools/sky/src/`). The square ship's shell uses no
 outside material.
+
+## Decentraland's official avatar base meshes
+
+The class suits, `assets/wearables/alpha01/`, and the class helmets, `assets/Models/helmet/`, are made in Blender by
+`tools/wearables/build-suit.py` and `tools/wearables/build-helmet-attach.py` on Decentraland's official avatar base
+meshes (`AvatarShape_A.blend` and `AvatarShape_B.blend`, from the Decentraland Tools add-on), the starting point the
+Decentraland docs give creators for wearables ("Creating Wearables", read 26 Nov 2026). The under-suit is the base
+body welded and swollen, the plates are faces lifted off it, and the rest is modelled by the script.
 
 ## Kenney "Blaster Kit"
 
