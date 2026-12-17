@@ -1248,8 +1248,7 @@ export const MINIMAP = {
 // on from where the camera looks, with its distance, fading over the last `pipFadeSeconds`; nearer than `pipNear`
 // metres it is not drawn. No arrow: screen UI cannot rotate an element. No sound of its own.
 // The marks' history: 15 s at each of the three moments was too much to read while the eye belongs to the boss and the
-// arena (founder, 30 Nov), so 6 s and the hunt's start only; back at the final's start on 17 Dec at his word, still
-// 6 s, and shown to the player-boss too when a hero starts to work a console (minimap-ui.tsx, ObjectivePips).
+// arena (founder, 30 Nov), so 6 s and the hunt's start only; back at the final's start on 17 Dec at his word, 6 s.
 export const OBJECTIVE_ALERT = {
   stepMs: 380,
   dropMs: 420,
