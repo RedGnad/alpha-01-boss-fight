@@ -1242,12 +1242,14 @@ export const MINIMAP = {
 // yellow arrow on the player's screen "directing them to the location" of the task, and at a critical sabotage the
 // screen flashing in time with the alert. Here: each mark drops onto the map from `dropScale` times its size over
 // `dropMs`, one every `stepMs`; the map's and the systems panel's frames flash amber `flashes` times, `flashMs` lit
-// then as long unlit (1.2 a second, under WCAG's three); and for `pipsSeconds`, at the hunt's start only (founder,
-// 30 Nov, of 15 s at each of the three moments: "ça prend trop d'information à des moments où l'attention doit être
-// portée par le dramatique du boss et l'arène"), a mark for each system still to do
+// then as long unlit (1.2 a second, under WCAG's three); and for `pipsSeconds`, at the hunt's start and at the
+// final's, a mark for each system still to do
 // stands on a ring round the screen's centre (`pipRadius`, px on the 1920 x 1080 canvas), on the side the system is
 // on from where the camera looks, with its distance, fading over the last `pipFadeSeconds`; nearer than `pipNear`
 // metres it is not drawn. No arrow: screen UI cannot rotate an element. No sound of its own.
+// The marks' history: 15 s at each of the three moments was too much to read while the eye belongs to the boss and the
+// arena (founder, 30 Nov), so 6 s and the hunt's start only; back at the final's start on 17 Dec at his word, still
+// 6 s, and shown to the player-boss too when a hero starts to work a console (minimap-ui.tsx, ObjectivePips).
 export const OBJECTIVE_ALERT = {
   stepMs: 380,
   dropMs: 420,

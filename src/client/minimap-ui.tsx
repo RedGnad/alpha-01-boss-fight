@@ -278,32 +278,56 @@ export function MiniMap() {
   )
 }
 
-// The systems on the screen itself, for OBJECTIVE_ALERT.pipsSeconds after they come up (Among Us's task arrow): a
-// mark for each one still to do, on a ring round the screen's centre, on the side it is on from where the camera
-// looks (ahead at the top, behind at the bottom), with its distance. Shown once the mark has landed on the map.
+// For the player-boss: the workers last seen at each console, and when a hero last started on it.
+const workersSeen = new Map<number, number>()
+const workSince = new Map<number, number>()
+
+// Notes each console a hero (a player or a computer ally) starts to work, one more worker than the frame before.
+function watchWorkers(now: number): void {
+  for (const [, state] of shipEntities(ConsoleState)) {
+    if (state.workers > (workersSeen.get(state.consoleId) ?? 0)) workSince.set(state.consoleId, now)
+    if (state.workers === 0) workSince.delete(state.consoleId)
+    workersSeen.set(state.consoleId, state.workers)
+  }
+}
+
+// The systems on the screen itself, for OBJECTIVE_ALERT.pipsSeconds (Among Us's task arrow): a mark on a ring round
+// the screen's centre, on the side the system is on from where the camera looks (ahead at the top, behind at the
+// bottom), with its distance.
+// - For a hero: each system still to do, as they come up at the hunt's start and at the final's (founder, 17 Dec),
+//   once its mark has landed on the map. Not at the berserk's reopening.
+// - For the player-boss, in the final: the console a hero starts to work, while it is worked (founder, 17 Dec). The
+//   computer boss is called to it by the server (mimic-ai.ts, hearConsoleNoise); a player-boss had no such sign.
 export function ObjectivePips() {
   const match = getMatchState()
   const phase = match?.phase ?? Phase.Lobby
-  // The hunt's start only: in the final the eye belongs to the boss.
-  if (phase !== Phase.Hunt) return null
   const me = getMyAddress()
-  if (me && me === (match?.bossAddress ?? '')) return null
+  const asBoss = me !== '' && me === (match?.bossAddress ?? '')
+  if (asBoss && phase === Phase.Final) {
+    watchWorkers(Date.now())
+  } else if (workersSeen.size > 0) {
+    workersSeen.clear()
+    workSince.clear()
+  }
+  if (asBoss ? phase !== Phase.Final : phase !== Phase.Hunt && (phase !== Phase.Final || match?.berserk)) return null
+  const marked = asBoss ? workSince : alertSince
   const camera = Transform.getOrNull(engine.CameraEntity)
   const self = Transform.getOrNull(engine.PlayerEntity)
-  if (!camera || !self || alertSince.size === 0) return null
+  if (!camera || !self || marked.size === 0) return null
   const now = Date.now()
   const forward = Vector3.rotate(Vector3.Forward(), camera.rotation)
   const yaw = Math.atan2(forward.x, forward.z)
   const at = OBJECTIVE_ALERT
   const pips: { key: string; left: number; top: number; alpha: number; metres: number }[] = []
   for (const [, state] of shipEntities(ConsoleState)) {
-    const since = alertSince.get(state.consoleId)
+    const since = marked.get(state.consoleId)
     const station = CONSOLE_AIDS[state.consoleId]
     const spot = station ? CONSOLE_SPOTS.find((s) => s.name === station.name) : undefined
     if (since === undefined || !spot) continue
     const look = consoleLook(state)
-    if (look !== 'idle' && look !== 'working') continue
-    const age = (now - since - alertDelay(state.consoleId) - at.dropMs) / 1000
+    if (asBoss ? look === 'spent' : look !== 'idle' && look !== 'working') continue
+    // The boss has no map: nothing to wait for.
+    const age = (now - since - (asBoss ? 0 : alertDelay(state.consoleId) + at.dropMs)) / 1000
     if (age < 0 || age > at.pipsSeconds) continue
     const dx = spot.zone.x - self.position.x
     const dz = spot.zone.z - self.position.z
